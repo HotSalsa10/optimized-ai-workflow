@@ -51,8 +51,8 @@ Each was raised by a critic who checked it against the repo or measured it here,
 - Each concurrent run gets its own uid and a fresh home and work folder (mode 700), deleted after the run, so no run reads another's work or transcripts; a plant shows a run reading another slot's folder is refused.
 - Runs are capped below the Bash tool's two-hour limit for a background command, or started with `setsid` and checked later; whether a container lives long enough for the series is measured in the trial, and grading follows each batch so a lost container costs only extracts.
 - The permission mode is named and equal for every arm (for example `acceptEdits` with Bash allowed, or bypassPermissions as the run user), and recorded as not the owner's Auto mode.
-- A run's validity is judged from the requests the relay logged (M's first request holds `METHOD-ACTIVE v0.8.0`; C's and P's hold none), not from what the model chose to say.
-- M's starting copy is the reviewed live example's merged main. The guard does not force this (a committed harness script may install the method in scratch, as h_method does), but it makes the runs measure exactly what the live test reviewed.
+- A run's validity is judged from the requests the relay logged (M's first request holds `METHOD-ACTIVE <the release under test>`; C's and P's hold none), not from what the model chose to say.
+- M's starting copy is the bench project, the one C and P get, with the method installed from the release under test by a committed harness route (as h_method does). The live test of Release 1 reviewed the install route on another project (TESTS.md, Live acceptance); the comparison measures the method's work on the bench, not that route.
 
 **Fairness and blinding.**
 - Grading must be blind to the people who judge, not only to the packets: the runner gives each run a random code at its start and writes the code-to-arm key only into an encrypted file whose passphrase the owner holds; logs are kept by code; graders, claim judges and the reviewer of the grade sheet run as the bench user with only coded packets; "reproduced" and each severity are decided by script.
@@ -69,4 +69,4 @@ Each was raised by a critic who checked it against the repo or measured it here,
 
 ## 5. The owner's part, as now foreseen
 
-The decision card (the size, the cost ceiling in his words, what of the cost may be published, C's paragraph); the task kinds confirmed; a Console workspace and key with a spend limit, added to a new environment as a variable; one new session on it; a ceiling set after a priced trial; the merges; reading the result. About 2 to 4 hours of his attention, and the credits.
+The decision card (the size, the cost ceiling in the owner's words, what of the cost may be published, C's paragraph); the task kinds confirmed; a Console workspace and key with a spend limit, added to a new environment as a variable; one new session on it; a ceiling set after a priced trial; the merges; reading the result. About 2 to 4 hours of his attention, and the credits.

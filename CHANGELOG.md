@@ -8,11 +8,14 @@ Each release has a "What changes for you" section in plain words.
 
 Nothing yet. Release 1 is being built. Release 1 will ship no ready-made packs for one field (such as ERPNext): the method fits any project, and each project can make its own pack (DECISIONS A77).
 
-Step 9 (built and tested live; waiting for its review, your merge, then the tag v1.0.0, which is Release 1):
-- README now tells you, step by step, how to put the method into a project, how to update it and how to take it out, what it stops and what it does not, and what it costs.
-- Before every new cloud session: pick `claude-opus-5-5` and effort xhigh when you open it, and on each new clone type `/permissions` before the first task.
+Step 9 (built and tested live, reviewed, its review's changes being made; then your merge, and the tag v1.0.0, which is Release 1):
+- README now tells you, step by step, how to put the method into a project, how to update it and how to take it out, what it stops and what it does not, and what it costs. For an install, it gives you the first message to send, which states what that session may do.
+- Before every new cloud session: pick the model and effort of the project's profile when you open it (Best results: `claude-opus-5-5` at xhigh). On each new clone, check that nothing is allowed that you did not allow: `/permissions` on your own computer; in a cloud session, where `/permissions` shows no rules, ask Claude to show the settings files' allow entries.
 - `/method-setup` gives your project a CI file that runs its checks on GitHub on every push.
 - In a cloud session, where GitHub's pull-request commands are refused, Claude opens the pull request with the session's GitHub tools, or gives you the clicks and the text.
+- At the end of a task, Claude gives you the whole merge message for "Squash and merge"; you delete everything below its `Review-Verdict` line, which a GitHub tool may add to, so that line stays last.
+- The guard now refuses a switch to a branch that does not hold the method's files, such as main before a first install is merged: such a switch used to lock the session out, every later call refused.
+- The settings snapshot taken at each session start keeps a fingerprint of each setting, not its value, so a key in your settings is no longer copied into the project's git folder.
 - It was tested live: a new example project was set up in a fresh cloud session and reviewed in a second one, and all twelve checks passed.
 - Whether the method beats plain Claude Code is measured in Release 2, with an automated test, before your own projects move to it.
 
@@ -293,7 +296,7 @@ You created the tag v0.8.0 on GitHub after step 8 was merged, and this repositor
 - A project now gets a CI file from `/method-setup` (step 9.3): `.github/workflows/method-checks.yml` runs the project's checks on GitHub on every push, outside any Claude session, the check that the method's files are the ones installed among them. It runs on pushes and when you start it by hand, reads no secret, and can only read the repository. Setup writes it once; from then on it is the project's file, and a change to it is reviewed by three reviewers. It is red when a check could not run there or none of the project's own checks runs there, and setup's card says how to fix that.
 - README v1 (step 9.4): what the method is and is not, how to install it in a project step by step, how to update it and take it out (marked "tested offline only"), what the start of a session tells you, the three profiles, what the floor stops and what it does not, and what it costs. It asks you to do two things before every new session: pick `claude-opus-5-5` and effort xhigh in the cloud picker, and on each new clone type `/permissions` before the first task.
 - Pull requests from a cloud session (step 9.4): there GitHub's pull-request commands are refused, so `/method-start` reads the open pull requests another way that works there, and `/method-finish` opens the pull request with the GitHub tools the session has, or gives you the clicks and the text when it has none. Neither follows the refusal's advice to write through another command, which the guard refuses.
-- The one exception to "one repository per cloud session" (step 9.4): when your own message in a session asks to install or update the method, Claude may work in a session with both repositories, writes only by sync, setup and the install branch's commit and push, only reads the method's repository, and merges, tags and opens nothing.
+- The one exception to "one repository per cloud session" (step 9.4, widened by step 9's review): when your own message in a session asks to install, update or take out the method, Claude may work in a session with both repositories, writes only by sync, `/method-setup` and one branch's commit and push, only checks out the method's repository at the release tag, and merges, tags and opens nothing. A first install's session loads the method repository's own rules, not the release's, so README's install route gives you the first message to send, which states these limits.
 - The method's own pages no longer name this repository's record numbers or promise its step 9.
 
 ### Changed (step 8)

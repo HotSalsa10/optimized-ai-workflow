@@ -47,7 +47,7 @@ R7. Hooks. At most three hook scripts. Each one documents what it prevents, what
 R8. Evidence a non-programmer can use. Reports start with status and the next step, say what the checks would miss, and copy every number from a log.
 - The report check lists any number that appears in no log.
 
-R9. Proof of the machinery. CI plants the defect each guard exists to catch and sees it go red for the stated reason. The installer and sync are run twice. Linux runs on every change; Windows (Git Bash) and macOS run before each release and on demand. Line endings are pinned. For Release 1, Windows and macOS are not run (DECISIONS A27, A83): README says the method is not yet supported on a Mac or a Windows computer.
+R9. Proof of the machinery. CI plants the defect each guard exists to catch and sees it go red for the stated reason. The installer and sync are run twice. Linux runs on every change; Windows (Git Bash) and macOS run before each release and on demand. Line endings are pinned. For Release 1, Windows and macOS are not run (DECISIONS A27; docs/plans/step9.md S12): README says the method is not yet supported on a Mac or a Windows computer.
 - CI is green and the plant suite passes on all three systems at each release.
 
 R10. Reviewer test. The reviewer agent is run on changes with planted bugs, clean changes, changes touching old bugs and changes that depend on an unstated business rule. The report gives catches, false alarms and verdict correctness. (Release 2.)

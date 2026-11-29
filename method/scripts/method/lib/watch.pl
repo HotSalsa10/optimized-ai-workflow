@@ -17,9 +17,8 @@
 #     session-status took when the session started (in git's folder, which
 #     G6 protects; it keeps a digest of each setting, not its value, but
 #     the two switches and the deny list); with no snapshot, a file that
-#     holds any of those (or
-#     disableAllHooks or disableSkillShellExecution in their weakening
-#     value) is refused;
+#     holds any of those (or disableAllHooks or disableSkillShellExecution
+#     in their weakening value) is refused;
 #   - a settings file it cannot read.
 # Claude Code shows nobody a refused change, so the refusal is logged and
 # the next call the guard lets through brings a one-time message.

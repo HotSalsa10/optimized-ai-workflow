@@ -25,17 +25,17 @@ Blocker: the owner's merge of step 9, then the tag `v1.0.0` on the merge commit 
 
 ## Track 2: Release 2, proof and hardening
 
-First, the comparison with plain Claude Code (SPEC R16; docs/plans/release2-compare.md), run automatically with the owner's API key under a rule fixed before any run, before the hardening it would steer (the owner's choice, DECISIONS A83 (11)). Then the outgoing-secret check (G15, moved from step 5.10, A66); reviewer test (planted bugs, clean changes, old bugs, business-rule questions); the merge check run from the main branch so a change cannot grade itself; mutation testing in CI; GitHub branch rules; Deep review checked against the incident set; an end-to-end smoke test; an exact way to find a mutant in a file edited after a cut-off run (RISKS #15).
+First, the comparison with plain Claude Code (SPEC R16; docs/plans/release2-compare.md), run automatically with the owner's API key under a rule fixed before any run, before the hardening it would steer (the owner's choice, DECISIONS A83 (11)). Then the outgoing-secret check (G15, moved from step 5.10, A66); reviewer test (planted bugs, clean changes, old bugs, business-rule questions); the merge check run from the main branch so a change cannot grade itself; mutation testing in CI; GitHub branch rules; Deep review checked against the incident set; an end-to-end smoke test; an exact way to find a mutant in a file edited after a cut-off run (RISKS #15); a project's CI comparing its method files with the published tag, and done-check reading CI's result (DECISIONS A83 (5), RISKS #2); the pre-existing findings step 9's review left (TASKS 9.6: G3 naming the word that failed, F21; the cited run-checks log kept for report-check, F22; logs ordered by a sequence that does not wrap, F23; `git -C` paths resolved in its folder, F24).
 
 Exit: the reviewer test report exists and every Release 2 guard has its planted failure in CI.
-Blocker: an API key from the owner's Max plan credits, scoped to the test runs ([CREDENTIAL], owner).
+Blocker: a key from a Console workspace paid from API credits, with a spend limit, scoped to the test runs ([CREDENTIAL], owner; docs/plans/release2-compare.md).
 
 ## Track 3: Release 3, moving the owner's projects over
 
 Migration prompt; `/method-setup` for the owner; one ERPNext project first, then the second; their field rules become those projects' own packs (A77); every rule from the old AGENTS.md mapped, none dropped silently.
 
 Exit: both projects run on the method with 0 rules dropped without a recorded decision.
-Before the import: the secret scan's known credential misses are closed and a second scanner runs (TESTS.md Known limits).
+Before the import: the secret scan's known credential misses are closed and a second scanner runs (TESTS.md Known limits), and the comparison's verdict (SPEC R16) has decided whether the method is kept as it is or simplified.
 Blocker: cleaned copies of the owner's status.sh, review packet, verdict file, prompts, agent files and settings ([CREDENTIAL]-free, owner).
 
 ## Track 4: later
