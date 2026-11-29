@@ -23,7 +23,9 @@
 #   scripts/method/run-checks.sh (a block read as YAML reads it, a # line
 #   in it being shell text; step 9's review, F7);
 # - the top, the job and its steps hold only the keys they need: no
-#   continue-on-error, if, shell or defaults (step 9's review, F33).
+#   continue-on-error, if, shell, defaults, env, id or working-directory
+#   (step 9's review, F33), a step item read whatever the spaces after its
+#   dash (the fresh check of the repair, N11).
 # Then: setup seeds the template byte for byte and its card names the file
 # and exit 3; a second setup run, and one after the project changed the
 # file, leave it as it is; and in the project, whose check rows are all
@@ -181,7 +183,7 @@ runs() {
       undef $blk;
     }
     next if /^\s*(?:#|$)/;
-    if (/^( *)(- )?run:\s*(.*?)\s*$/) {
+    if (/^( *)(-[ ]+)?run:\s*(.*?)\s*$/) {
       print "RUN\n";
       my ($ind, $dash, $v) = (length $1, $2 // "", $3);
       if ($v =~ /^\|[-+0-9]*(?:\s+#.*)?$/) { $blk = $ind + length $dash; $first = 1 }
@@ -204,23 +206,26 @@ stops() {
 each "every run starts with the stop-commands line, and the last runs CI=true bash scripts/method/run-checks.sh" stops
 
 # keys_of FILE: "top: KEY", "job: KEY" and "step: KEY" for each key at the
-# top, in a job and in a step, block scalars and comments left out
+# top, in a job and in a step, block scalars and comments left out. A step
+# is an item of a list under a job, with any number of spaces after its
+# dash; its keys are those at its first key's column
 keys_of() {
   perl -ne 'chomp; my ($sp) = /^( *)/; $sp = length $sp;
     if (defined $blk) { next if /^\s*$/ || $sp > $blk; undef $blk }
     next if /^\s*(?:#|$)/;
-    next unless /^( *)(- )?([A-Za-z0-9_-]+):\s*(.*?)\s*$/;
+    next unless /^( *)(-[ ]+)?([A-Za-z0-9_-]+):\s*(.*?)\s*$/;
     my ($i, $d, $k, $v) = (length $1, $2 // "", $3, $4);
     $blk = $i + length $d if $v =~ /^[|>]/;
-    if ($i == 0 && $d eq "") { $top = $k; print "top: $k\n"; next }
+    if ($i == 0 && $d eq "") { $top = $k; undef $scol; print "top: $k\n"; next }
     next unless $top eq "jobs";
-    if ($i == 4 && $d eq "") { print "job: $k\n" }
-    elsif (($i == 6 && $d ne "") || ($i == 8 && $d eq "")) { print "step: $k\n" }' "$1"
+    if ($d ne "") { $scol = $i + length $d; print "step: $k\n" }
+    elsif ($i == 4) { undef $scol; print "job: $k\n" }
+    elsif (defined $scol && $i == $scol) { print "step: $k\n" }' "$1"
 }
 # bad_keys: the lines of keys_of's output whose key is not expected there
 bad_keys() {
   perl -ne 'my %ok = (top => [qw(name on permissions jobs)], job => [qw(name runs-on timeout-minutes steps)],
-      step => [qw(name uses with run env id working-directory)]);
+      step => [qw(name uses with run)]);
     my ($kind, $k) = /^(\w+): (.*)$/ or next; print "$kind: $k\n" unless grep { $_ eq $k } @{ $ok{$kind} }'
 }
 only_keys() {
@@ -230,7 +235,7 @@ only_keys() {
     return 1
   }
 }
-each "the top, the job and its steps hold only the keys they need (no continue-on-error, if, shell or defaults)" only_keys
+each "the top, the job and its steps hold only the keys they need (no continue-on-error, if, shell, defaults, env, id or working-directory)" only_keys
 
 n="setup seeds it byte for byte, and its card names the file and what exit 3 means"
 if wanted "$n"; then

@@ -228,10 +228,39 @@ plant "a revert's files not judged for the hooks' files" "$w a call that takes o
 plant "a merge judged by its other side alone" "$w a call that keeps the files the hooks run passes: git merge" \
   "  return \$g unless \$g && @\$g && (\$sub eq 'merge' || \$sub eq 'pull');" '  return $g;'
 plant "a worktree judged for the hooks' files" "$w a call that keeps the files the hooks run passes: git worktree add" "    unless (\$sub eq 'worktree') {" '    {'
+plant "the guard dropped from the hooks' files" "$w the refusal names the file and the way to read another commit" \
+  '  qw(.claude/hooks/method/guard.sh ' '  qw('
 plant "the guard not first among the hooks' files" "$w the refusal names the file and the way to read another commit" \
-  'my @HOOK_FILES = qw(.claude/hooks/method/guard.sh ' 'my @HOOK_FILES = qw('
-plant "the advice given whatever main holds" "$w the refusal of an old branch does not advise the remote's main" ' if $mg && !@$mg;' ';'
-plant "the advice never given" "main with the method: the refusal of an old branch advises the remote's main" ' if $mg && !@$mg;' ' if 0;'
+  '  qw(.claude/hooks/method/guard.sh .claude/hooks/method/gate-receipt.sh .claude/hooks/method/session-status.sh ' \
+  '  qw(.claude/hooks/method/gate-receipt.sh .claude/hooks/method/session-status.sh .claude/hooks/method/guard.sh '
+plant "the advice given whatever main holds" "$w the refusal of an old branch does not advise the remote's main" '$way = $mg && !@$mg ? ' '$way = 1 ? '
+plant "the advice never given" "main with the method: the refusal of an old branch advises the remote's main" '$way = $mg && !@$mg ? ' '$way = 0 ? '
+
+# --- the fresh check of step 9's repair (N4, N5, N12, N13) ---
+plant "the advice left out where the hooks' files would go" "main with the method: the refusal of a branch without the files the hooks run advises" \
+  '        my $w = $way_for->();' "        my \$w = '';"
+plant "a hook dropped from the hooks' files" "$w a cherry-pick that takes out one file the hooks run is refused: .claude/hooks/method/gate-receipt.sh" \
+  ' .claude/hooks/method/gate-receipt.sh .claude/hooks/method/session-status.sh ' ' .claude/hooks/method/session-status.sh '
+plant "the guard's code dropped from the hooks' files" "$w a cherry-pick that takes out one file the hooks run is refused: scripts/method/lib/guard.pl" \
+  ' scripts/method/lib/hook-env.sh scripts/method/lib/guard.pl),' ' scripts/method/lib/hook-env.sh),'
+plant "a library the guard loads dropped from the hooks' files" "$w a cherry-pick that takes out one file the hooks run is refused: scripts/method/lib/protect.pl" \
+  ' outside protect receipt ' ' outside receipt '
+plant "the last library dropped from the hooks' files" "$w a cherry-pick that takes out one file the hooks run is refused: scripts/method/lib/watch.pl" \
+  ' verdicts watch)' ' verdicts)'
+plant "the guard's lists dropped from the hooks' files" "$w a cherry-pick that takes out one file the hooks run is refused: .claude/hooks/method/git-shapes.txt" \
+  '  map({ ".claude/hooks/method/$_" } qw(git-shapes.txt gh-shapes.txt mcp-tools.txt)),' ''
+plant "a merge judged without its merge base" "main without the hooks' files again: a merge of it is refused" \
+  '  my %had = map { $_ => 1 } @$b;' '  my %had = ();'
+plant "a branch switched to judged by the name as rev-parse reads it" "$w a call that takes out the files the hooks run is refused: git switch v2" \
+  '      $t = "refs/heads/$t" if $hst == 0;' '      1;'
+plant "a git rm word not listed by git" "git rm in git's own pathspec forms is judged by the files git lists: git rm -r -q ':/'" \
+  'paths($s, $gbase), git_paths($s, $gbase)' 'paths($s, $gbase)'
+plant "pathspec magic not listed by git" "git rm in git's own pathspec forms is judged by the files git lists: git rm -r -q ':/'" \
+  '$w =~ /\A:|[*?\[]/' '$w =~ /[*?\[]/'
+plant "a git glob not listed by git" "git rm in git's own pathspec forms is judged by the files git lists: git rm -q '*guard.sh'" \
+  '$w =~ /\A:|[*?\[]/' '$w =~ /\A:/'
+plant "git's listing read with literal paths" "git rm in git's own pathspec forms is judged by the files git lists: git rm -r -q ':/'" \
+  "  local @Git::GIT = grep { \$_ ne '--literal-pathspecs' } @Git::GIT;" ''
 
 echo "plants: protected files: $tests_pass passed, $tests_fail failed, $tests_skip skipped"
 [ "$tests_fail" -eq 0 ]

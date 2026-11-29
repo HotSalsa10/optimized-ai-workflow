@@ -19,11 +19,12 @@
 # any or ci).
 #
 # Red with exit 3 means nothing failed, but a check that applies in CI was
-# SKIPPED (a need it names is missing, or it examined nothing; the built-in
-# checks examine nothing while PRODUCT_PATHS in .claude/method.conf is not
-# set), or no row of checks/*.tsv runs in CI. To fix it: install what the
-# row needs in the set-up place below, turn on a row that runs in CI, or
-# set PRODUCT_PATHS; the run's output names each SKIPPED check and why.
+# SKIPPED (a need it names is missing, or it examined nothing, as the
+# built-in fresh-clone check does while PRODUCT_PATHS in .claude/method.conf
+# is not set), or no row of checks/*.tsv runs in CI. To fix it: install
+# what the row needs in the set-up place below, turn on a row that runs in
+# CI, or set PRODUCT_PATHS; the run's output names each SKIPPED check and
+# why.
 #
 # A row that runs only in CI (runs_in ci) keeps "Ready to merge" from READY
 # until the method's Release 2: done-check does not read CI's result yet.

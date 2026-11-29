@@ -72,6 +72,11 @@ plant "disableAllHooks kept as a digest" "the snapshot holds no settings value, 
   'our %PLAIN = map { $_ => 1 } qw(disableAllHooks disableSkillShellExecution);' 'our %PLAIN = ();'
 plant "a snapshot taken before the digests compared as text" "a snapshot taken before the digests is compared as its digest" watch.pl \
   "(digest(\$k, \$snap->{\$k}) // '')" "(\$snap->{\$k} // '')"
+# (the fresh check of the repair, N8) old snapshots written again
+plant "old snapshots left with their text" "a later session's start writes a snapshot taken before the digests again" watch.pl \
+  '  eval { redigest($dir, $name) };' ''
+plant "an old snapshot written again with a new time" "a later session's start writes a snapshot taken before the digests again, with digests and its time" watch.pl \
+  '    utime $st[8], $st[9], $p if @st;' ''
 
 echo "plants: settings changes and skill hooks: $tests_pass passed, $tests_fail failed, $tests_skip skipped"
 [ "$tests_fail" -eq 0 ]

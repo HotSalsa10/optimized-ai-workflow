@@ -137,6 +137,27 @@ plant "setup overwriting a CI file the project changed" \
   "a second setup run, and one after the project changed the file, leave it as it is" \
   "perl -0pi -e 's/    if \(!defined \\\$cur\) \{\n      my \\\$new = /    if (!defined \\\$cur || (\\\$target eq \\\$CI && \\\$cur ne \\\$t)) {\n      my \\\$new = /' method/scripts/method/lib/setup.pl" "grep -q 'target eq \$CI && \$cur ne \$t' method/scripts/method/lib/setup.pl"
 
+# (the fresh check of step 9's repair, N11)
+plant "a set-up step whose run block opens with a comment after its |, without the stop-commands line" \
+  "every run starts with the stop-commands line" \
+  "perl -pi -e 's/^(      - name: Run the checks)\$/      - name: Own\n        run: | # own set-up\n          echo own\n\$1/' $t" "grep -q -x '        run: | # own set-up' $t"
+
+plant "a step item with spaces after its dash, its run on one line" \
+  "every run starts with the stop-commands line" \
+  "perl -pi -e 's/^(      - name: Run the checks)\$/      -   run: echo own\n\$1/' $t" "grep -q -x '      -   run: echo own' $t"
+
+plant "continue-on-error on a step item with spaces after its dash" \
+  "the top, the job and its steps hold only the keys they need" \
+  "perl -pi -e 's/^(      - name: Run the checks)\$/      -   name: Own\n          continue-on-error: true\n\$1/' $t" "grep -q -x '          continue-on-error: true' $t"
+
+plant "env on the run step, which can set BASH_ENV" \
+  "the top, the job and its steps hold only the keys they need" \
+  "perl -pi -e 's/^(      - name: Run the checks)\$/\$1\n        env:\n          BASH_ENV: .\/own.sh/' $t" "grep -q -x '          BASH_ENV: ./own.sh' $t"
+
+plant "working-directory on the run step" \
+  "the top, the job and its steps hold only the keys they need" \
+  "perl -pi -e 's/^(      - name: Run the checks)\$/\$1\n        working-directory: own/' $t" "grep -q -x '        working-directory: own' $t"
+
 plant "the template not seeded where setup puts the workflow, seen by setup's own test" \
   "the seeded files include the CI workflow, .github/workflows/method-checks.yml, as the template's bytes" \
   "perl -ni -e 'print unless /^  return \\\$CI if /' method/scripts/method/lib/setup.pl" "! grep -q 'return \$CI if' method/scripts/method/lib/setup.pl" \

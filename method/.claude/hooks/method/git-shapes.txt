@@ -117,7 +117,7 @@ worktree prune -n --dry-run -v --verbose :: forgets worktrees whose folders are 
 # Bringing in work.
 pull +--ff-only -q --quiet REMOTE? @off-main :: brings in commits pushed to this branch from elsewhere, from its own upstream only and only when nothing local is lost (fast-forward); the guard checks the method's files against the upstream as last fetched
 fetch --prune -p --tags -t --unshallow --deepen= --depth= --shallow-since= REMOTE? :: fetches the remote's branches by its own settings: no refspec, not from a folder
-fetch --prune -p --tags -t --unshallow --deepen= --depth= --shallow-since= REMOTE REFNAME... :: fetches named branches of a remote into its own remote-tracking refs: no refspec, so nothing else moves (K4)
+fetch --prune -p --tags -t --unshallow --deepen= --depth= --shallow-since= REMOTE REFNAME... :: fetches named branches of a remote into its own remote-tracking refs: no refspec, so nothing else moves
 merge --no-edit --ff-only MAIN @off-main :: brings the remote's main into a task branch
 merge +--abort :: stops a merge and puts back what was there before it
 merge +--continue :: finishes a merge once its conflicts are resolved

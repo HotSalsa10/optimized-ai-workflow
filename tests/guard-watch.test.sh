@@ -269,6 +269,23 @@ printf '{"theme": "light", "env": {"FOO": "old-form"}}\n' >"$user"
 change "a snapshot taken before the digests is compared as its digest, so a theme change passes" s42 user_settings allow
 printf '{"theme": "light", "env": {"FOO": "new-form"}}\n' >"$user"
 change "a snapshot taken before the digests still tells a changed env value" s42 user_settings G16
+# (the fresh check of the repair, N8) the next session's start writes that
+# snapshot again with digests, its time kept: its text is gone, and it
+# judges as before
+# (its time set two hours ahead, so the pruning keeps it and a new time
+# would show)
+perl -e 'my $t = time + 7200; utime $t, $t, $ARGV[0] or die' "$s42"
+m42=$(perl -e 'print +(stat $ARGV[0])[9]' "$s42")
+start s43 startup
+if [ -f "$s42" ] && ! grep -q 'old-form' "$s42" && grep -q '"env":"sha256:' "$s42" && [ "$(perl -e 'print +(stat $ARGV[0])[9]' "$s42")" = "$m42" ]; then
+  pass "a later session's start writes a snapshot taken before the digests again, with digests and its time"
+else
+  fail "a later session's start writes a snapshot taken before the digests again, with digests and its time" "$(cat "$s42" 2>&1; ls -l "$s42" 2>&1)"
+fi
+printf '{"theme": "dark", "env": {"FOO": "old-form"}}\n' >"$user"
+change "a snapshot written again with digests still lets a theme change pass" s42 user_settings allow
+printf '{"theme": "dark", "env": {"FOO": "new-form"}}\n' >"$user"
+change "a snapshot written again with digests still tells a changed env value" s42 user_settings G16
 
 # a checkout whose .git is a link to git's folder elsewhere: the snapshot
 # is written in the folder the link names, and read back

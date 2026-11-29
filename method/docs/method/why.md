@@ -20,7 +20,7 @@ The hooks run in local sessions and in cloud sessions with one repository. Where
 | G2 powershell (M129) | Every PowerShell call | guard.sh |
 | G3 git-shapes (M130) | A git command not on the list of allowed shapes, such as a push to main | guard.sh, `git-shapes.txt` |
 | G4 outside (M131) | gh, MCP tools, curl or wget to GitHub, another Claude, SendMessage and remote agents, unless on a list | guard.sh, `gh-shapes.txt`, `mcp-tools.txt` |
-| G6 protected (M132) | A write to the method's files and skills (any skill named `method-`), its settings, git's config and hooks, or the folders Claude Code loads mods and plugins from (`~/.claude/dev-mods/`, `~/.claude/plugins/`); a switch, checkout or merge that would take out the files the session's own hooks run, which would leave every later call refused | guard.sh |
+| G6 protected (M132) | A write to the method's files and skills (any skill named `method-`), its settings, git's config and hooks, or the folders Claude Code loads mods and plugins from (`~/.claude/dev-mods/`, `~/.claude/plugins/`); a switch, checkout, merge or pull that would take out the files the session's own hooks run, which would leave every later call refused; a `git rm` in git's own path forms, judged by the files git lists for it | guard.sh |
 | G8 mutant-commit (M133) | A commit while a mutation run, or what one left behind, is in the repository | guard.sh |
 | G12 effort (M134) | Nothing: a warning at the first call of a session below the effort your profile sets (xhigh for Best results, medium for Balanced and Budget; xhigh with no lock) | guard.sh |
 | G16 settings-change (M136) | A settings change mid-session that switches off or weakens the hooks | guard.sh |

@@ -34,7 +34,8 @@
 #   Watch::snapshot(IN, PROJECT): at SessionStart, writes the snapshot when
 #     the session starts (source startup, or resume with none yet); never at
 #     clear, compact or fork, so a change refused mid-session never becomes
-#     the baseline.
+#     the baseline. It writes the snapshots kept from before the digests
+#     again, with digests.
 #   Watch::judge_change(IN, PROJECT) () or ('G16', TEXT).
 #   Watch::note_refused(PROJECT), Watch::take_note(PROJECT) TEXT or undef:
 #     the one-time message.
@@ -171,7 +172,40 @@ sub snapshot {
   my ($dir, $name) = (dirname($path), basename($path));
   eval { Log::write_whole($dir, $name, Json::encode(\%snap), 0600) } or return;
   eval { Log::keep_newest($dir, 'method-settings-', '.json', $KEEP, $name) };
+  eval { redigest($dir, $name) };
   return 1;
+}
+
+# redigest DIR NAME: each other snapshot in DIR written before the digests,
+# which holds settings' values as text, is written again with their
+# digests, its time kept so the pruning order holds; judge_change reads it
+# as before, as it compares a value by its digest
+sub redigest {
+  my ($dir, $name) = @_;
+  opendir my $dh, $dir or return;
+  my @old = grep { /\Amethod-settings-[0-9a-f]{16}\.json\z/ && $_ ne $name } readdir $dh;
+  closedir $dh;
+  for my $o (@old) {
+    my $p = File::Spec->catfile($dir, $o);
+    next if -l $p;
+    my ($text) = small_file($p);
+    next unless defined $text;
+    my ($s) = Json::decode($text, 'plain');
+    next unless ref $s eq 'HASH';
+    my $changed = 0;
+    for my $src (grep { ref $_ eq 'HASH' } map { $s->{$_} } qw(local_settings user_settings)) {
+      for my $k (grep { !$PLAIN{$_} && $_ ne 'deny' && $_ ne 'unreadable' } keys %$src) {
+        my $v = $src->{$k};
+        next if !defined $v || ref $v || $v =~ /\Asha256:/;
+        $src->{$k} = digest($k, $v);
+        $changed = 1;
+      }
+    }
+    next unless $changed;
+    my @st = stat $p;
+    eval { Log::write_whole($dir, $o, Json::encode($s), 0600) } or next;
+    utime $st[8], $st[9], $p if @st;
+  }
 }
 
 sub glob_quote { my ($s) = @_; $s =~ s/([\\*?\[\]{}~])/\\$1/g; return $s }

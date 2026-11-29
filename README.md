@@ -42,13 +42,31 @@ If the review session cannot start, you may merge the install without a review, 
 
 ## Update it
 
-Tested offline only: the live test of Release 1 covers the install, not the update. An update runs like an install: a session with both repositories, where the project's hooks are off, with step 2's first message, asking to update the method to the new release on a new branch, such as `claude/method-update`. Claude runs the new release's sync (dry run, then `--write`). Sync updates the method's files only when none of them was changed since the last install or update; if one was, it writes nothing and names each one: put it back as the release has it, then run sync again. Then the same review session, pull request and merge as steps 5 to 7.
+Tested offline only: the live test of Release 1 covers the install, not the update. An update runs like an install: open a session with both repositories as in step 1, where the project's hooks are off, and send this as the first message, with the new release and the project's repository filled in:
+
+```text
+Update the method in <the project's repository> to <release>, from optimized-ai-workflow. This session has two repositories on purpose: no repository's hooks run here, which an update needs. Say so first. Its limits:
+- optimized-ai-workflow is only read: check it out at the tag <release>, read its files and run its sync from it; write, commit and push nothing there.
+- In the project, write only by the release's sync (a dry run first, then --write), by /method-setup, and by one commit of what they wrote, on a new branch, claude/method-update, pushed there.
+- Merge, tag and open nothing: the pull request comes from the review session.
+```
+
+Claude runs the new release's sync (dry run, then `--write`). Sync updates the method's files only when none of them was changed since the last install or update; if one was, it writes nothing and names each one: put it back as the release has it, then run sync again. Then the same review session, pull request and merge as steps 5 to 7, on the branch `claude/method-update`.
 
 In a session with the project's hooks on, the guard refuses any sync run with `--write`: Claude can show you the plan there, but not write it.
 
 ## Take it out
 
-Tested offline only. It runs in the same kind of session as an install, with step 2's first message, asking to take the method out on a new branch. `scripts/release/sync.sh --to <the project> --uninstall` shows the plan of taking the method out and writes nothing; with `--write` it writes it, only when the whole plan holds, and again only in a session where the project's hooks are off. It removes only what the method put there and nobody changed since, and gives back the project's settings as they were before the install, when the clone holds the commit before the install; otherwise it names the keys it could not tell apart. What stays is named: your own files and settings, the method's logs in `.method/local/`, and the files `/method-setup` wrote that still mention the method, which Claude removes or edits with you on the same branch. More in `examples/README.md`, "Taking the method out".
+Tested offline only. It runs in the same kind of session as an install: open a session with both repositories as in step 1, and send this as the first message, with the release the project has installed and its repository filled in:
+
+```text
+Take the method out of <the project's repository>, with the sync of <release> from optimized-ai-workflow, the release it has installed. This session has two repositories on purpose: no repository's hooks run here, which taking it out needs. Say so first. Its limits:
+- optimized-ai-workflow is only read: check it out at the tag <release>, read its files and run its sync from it; write, commit and push nothing there.
+- In the project, write only by the release's sync with --uninstall (a dry run first, then --write), by the edits of the files /method-setup wrote that still mention the method, made with me, and by one commit of all that, on a new branch, claude/method-uninstall, pushed there.
+- Merge, tag and open nothing: I open the pull request and merge it.
+```
+
+`scripts/release/sync.sh --to <the project> --uninstall` shows the plan of taking the method out and writes nothing; with `--write` it writes it, only when the whole plan holds, and again only in a session where the project's hooks are off. It removes only what the method put there and nobody changed since, and gives back the project's settings as they were before the install, when the clone holds the commit before the install; otherwise it names the keys it could not tell apart. What stays is named: your own files and settings, the method's logs in `.method/local/`, and the files `/method-setup` wrote that still mention the method, which Claude removes or edits with you on the same branch. No review session follows, as the method's checking agents go with it: open the pull request yourself, and merge it with "Squash and merge" and a message whose last line is `Review-Verdict: not-required - uninstall of the method <release>` (RISKS #21). More in `examples/README.md`, "Taking the method out".
 
 ## Running the method's scripts
 

@@ -195,13 +195,14 @@ fi
 # 9's review (F37): also the plan's file name (step9.md), a list of steps
 # ending in 9 (steps 8 and 9, steps 7 to 9), and a step wrapped onto the
 # next line, as each file's lines are read joined, a comment's marks left
-# out
+# out. Since the fresh check of the repair (N15): a range or choice too
+# (steps 8-9, 8 or 9, 8 through 9, and with an en or em dash)
 # shellcheck disable=SC2016 # perl code, expanded by perl
 step_scan='
   chomp; my $f = $_; $n++;
   open my $h, "<", $f or do { print "cannot read $f\n"; next };
   { local $/; my $t = <$h> // ""; $t =~ s/\n[ \t]*(?:#+|\/\/+|\*|<!--)?[ \t]*/ /g;
-    print "$f: $1\n" while $t =~ /(?<![A-Za-z0-9])(steps?[ -]?9|steps? [0-9]+(?:(?:, | and | to )[0-9]+)*(?:,? and | to |, )9)(?![0-9])/gi }
+    print "$f: $1\n" while $t =~ /(?<![A-Za-z0-9])(steps?[ -]?9|steps? [0-9]+(?:(?:, | and | or | to | through |-|\xe2\x80[\x93\x94])[0-9]+)*(?:,? and |,? or | to | through |, |-|\xe2\x80[\x93\x94])9)(?![0-9])/gi }
   close $h;
   END { print "EXAMINED ", $n + 0, "\n" }'
 found=$(cd "$root" && find method -type f -print0 | perl -0ne "$step_scan")
@@ -220,13 +221,15 @@ fi
 # project, A57, SPEC R4 or docs/plans/step5.md point at nothing, or at the
 # project's own numbering. The pages and lists are the .md, .txt and .tsv
 # files; the rules' M IDs and the guard's G IDs are the method's own and
-# ship with it, and the templates (.tmpl) start the project's own records
+# ship with it, and the templates (.tmpl) start the project's own records.
+# Any other capital and number counts, as the plans' findings (K4, L7) are
+# numbered that way too (the fresh check of the repair, N16)
 # shellcheck disable=SC2016 # perl code, expanded by perl
 id_scan='
   chomp; my $f = $_; $n++;
   open my $h, "<", $f or do { print "cannot read $f\n"; next };
   while (my $l = <$h>) {
-    print "$f line $.: $1\n" while $l =~ /((?<![A-Za-z0-9_.\/-])[ADFRS][0-9]{1,3}(?![0-9A-Za-z_])|docs\/plans\/|DECISIONS A[0-9]|SPEC R[0-9]|RISKS #[0-9])/g;
+    print "$f line $.: $1\n" while $l =~ /((?<![A-Za-z0-9_.\/-])[A-FH-LN-Z][0-9]{1,3}(?![0-9A-Za-z_])|docs\/plans\/|DECISIONS A[0-9]|SPEC R[0-9]|RISKS #[0-9])/g;
   }
   close $h;
   END { print "EXAMINED ", $n + 0, "\n" }'

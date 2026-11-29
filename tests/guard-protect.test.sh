@@ -485,8 +485,22 @@ done
 # running from the working tree and every later call would be refused; a
 # merge of a main that never had those files, a worktree and a new branch
 # from HEAD pass; the old advice to start from the remote's main is given
-# only once main holds them ---
+# only once main holds them. Every file the hooks run counts, each on its
+# own; a branch is judged by itself, not by a tag or ref of its name; a git
+# rm in git's own pathspec forms is judged by the files git lists; a merge
+# or pull of a main that dropped the files is refused (the fresh check of
+# step 9's repair, N4, N5, N12 and N13) ---
 keep_proj=$proj
+# (the files the session's hooks run, as protect.pl lists them: the hooks,
+# the guard's code, the libraries it loads and its lists)
+hook_files() {
+  printf '%s\n' .claude/hooks/method/guard.sh .claude/hooks/method/gate-receipt.sh .claude/hooks/method/session-status.sh \
+    scripts/method/lib/hook-env.sh scripts/method/lib/guard.pl
+  for l in checks esc git gitlist hook json lock log outside protect receipt receipt-read runstate secrets shell verdicts watch; do
+    printf 'scripts/method/lib/%s.pl\n' "$l"
+  done
+  printf '.claude/hooks/method/%s\n' git-shapes.txt gh-shapes.txt mcp-tools.txt
+}
 git init -q --bare "$work/first.git"
 git clone -q "$work/first.git" "$work/first" 2>/dev/null
 first="$work/first"
@@ -496,8 +510,7 @@ first="$work/first"
   git add -A && git commit -qm pre && git push -q origin main
   git switch -qc claude/method-install
   mkdir -p .claude/hooks/method scripts/method/lib
-  for f in .claude/hooks/method/guard.sh .claude/hooks/method/gate-receipt.sh .claude/hooks/method/session-status.sh \
-    scripts/method/lib/hook-env.sh scripts/method/lib/guard.pl; do
+  for f in $(hook_files); do
     printf 'x\n' >"$f"
   done
   printf '{}\n' >.claude/settings.json
@@ -506,6 +519,15 @@ first="$work/first"
   git switch -q claude/method-install && git switch -qc appwork && printf 'app 3\n' >app.txt && git commit -qam app3
   # (main moves on with the project's own work)
   git switch -q main && printf 'app 2\n' >app.txt && git commit -qam app2 && git push -q origin main
+  # (for each file the hooks run, a commit that takes out that one; a
+  # branch at the commit before the install; a branch named like a tag
+  # that holds the install; a branch whose name rev-parse reads as another
+  # branch's, which holds the install)
+  for f in $(hook_files); do
+    git switch -qc "del-${f##*/}" claude/method-install && git rm -q "$f" && git commit -qm "del $f" || exit 1
+  done
+  git branch -q stale main~1 && git tag v2 claude/method-install && git branch -q v2 main~1
+  git branch -q task claude/method-install && git branch -q heads/task main~1
   git switch -q claude/method-install && git fetch -q origin
 ) || fail "setup: a first install's branch"
 pre=$(git -C "$first" rev-parse main~1)
@@ -513,8 +535,19 @@ inst=$(git -C "$first" rev-parse claude/method-install)
 appw=$(git -C "$first" rev-parse appwork)
 proj=$first
 for c in 'git switch -c l8-probe origin/main' 'git checkout -b l8-probe origin/main' "git switch -c back $pre" 'git switch main' \
-  'git checkout main' "git revert --no-edit $inst"; do
+  'git checkout main' "git revert --no-edit $inst" "git checkout -b x $pre" 'git switch v2' 'git checkout v2' 'git switch heads/task'; do
   judge "main without the method: a call that takes out the files the hooks run is refused: $c" "$first" "$c" G6
+done
+for f in $(hook_files); do
+  judge "main without the method: a cherry-pick that takes out one file the hooks run is refused: $f" "$first" "git cherry-pick -x del-${f##*/}" G6
+done
+for c in "git rm -r -q ':/'" "git rm -r -q ':(top)'" "git rm -r -q ':/*'" "git rm -r -q ':!app.txt'" "git rm -r -q ':(exclude)app.txt'" \
+  "git rm -r -q ':(glob)**'" "git rm -r -q ':(icase).CLAUDE'" "git rm -q '*guard.sh'" 'git rm -q *.sh' "git rm -q '*settings.json'" \
+  "git rm -q ':(literal).claude/settings.json'" "git -C .claude rm -q '*.sh'" "git mv ':(top).claude/settings.json' old.json"; do
+  judge "git rm in git's own pathspec forms is judged by the files git lists: $c" "$first" "$c" G6
+done
+for c in 'git rm -q app.txt' "git rm -q '*app.txt'" "git rm -q ':(glob)*.txt'" "git rm -q ':/app.txt'"; do
+  judge "git rm in git's own pathspec forms that names only the project's files passes: $c" "$first" "$c" allow
 done
 # (text NAME WANT CHECK: the refusal of case NAME holds WANT, or, with
 # CHECK "not", does not)
@@ -538,6 +571,8 @@ n="main without the method: the refusal of an old branch does not advise the rem
 if wanted "$n"; then
   judge "$n" "$first" 'git switch old' G6
   text "$n" "origin/main" not
+  judge "$n" "$first" 'git switch main' G6
+  text "$n" "git switch -c NEW" not
 fi
 (cd "$first" && git switch -q main && git merge -q --no-edit claude/method-install && git push -q origin main && git switch -q claude/method-install \
   && git fetch -q origin) || fail "setup: the install merged into main"
@@ -547,6 +582,20 @@ if wanted "$n"; then
   judge "$n" "$first" 'git switch old' G6
   text "$n" "git switch -c NEW origin/main"
 fi
+n="main with the method: the refusal of a branch without the files the hooks run advises the remote's main"
+if wanted "$n"; then
+  judge "$n" "$first" 'git switch stale' G6
+  text "$n" ".claude/hooks/method/guard.sh out of the working tree"
+  text "$n" "git switch -c NEW origin/main"
+fi
+# (main then drops two of the files; a branch follows it)
+(cd "$first" && git switch -q main && git rm -q .claude/hooks/method/guard.sh scripts/method/lib/guard.pl && git commit -qm drop && git push -q origin main \
+  && git branch -q follow claude/method-install && git branch -q -u origin/main follow && git switch -q claude/method-install && git fetch -q origin) \
+  || fail "setup: main drops files the hooks run"
+judge "main without the hooks' files again: a merge of it is refused" "$first" 'git merge --no-edit --ff-only origin/main' G6
+(cd "$first" && git switch -q follow) || fail "setup: the branch that follows main"
+judge "main without the hooks' files again: a pull of it is refused" "$first" 'git pull --ff-only' G6
+(cd "$first" && git switch -q claude/method-install) || fail "setup: back on the install's branch"
 proj=$keep_proj
 
 # --- speed ---
