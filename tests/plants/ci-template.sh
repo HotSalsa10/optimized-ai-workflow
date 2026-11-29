@@ -68,7 +68,7 @@ plant "checkout pinned by tag" \
 
 plant "persist-credentials dropped" \
   "it checks out with ci.yml's pinned checkout commit" \
-  "perl -ni -e 'print unless /^ *(?:with:|persist-credentials: false)\$/' $t" "! grep -q persist-credentials $t"
+  "perl -ni -e 'print unless /^ *(?:with:|persist-credentials: false)\$/' $t" "! grep -q '^ *persist-credentials:' $t"
 
 plant "a checkout commit other than ci.yml's" \
   "it checks out with ci.yml's pinned checkout commit" \
