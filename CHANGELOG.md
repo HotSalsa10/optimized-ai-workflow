@@ -8,6 +8,14 @@ Each release has a "What changes for you" section in plain words.
 
 Nothing yet. Release 1 is being built. Release 1 will ship no ready-made packs for one field (such as ERPNext): the method fits any project, and each project can make its own pack (DECISIONS A77).
 
+Step 9 (built and tested live; waiting for its review, your merge, then the tag v1.0.0, which is Release 1):
+- README now tells you, step by step, how to put the method into a project, how to update it and how to take it out, what it stops and what it does not, and what it costs.
+- Before every new cloud session: pick `claude-opus-5-5` and effort xhigh when you open it, and on each new clone type `/permissions` before the first task.
+- `/method-setup` gives your project a CI file that runs its checks on GitHub on every push.
+- In a cloud session, where GitHub's pull-request commands are refused, Claude opens the pull request with the session's GitHub tools, or gives you the clicks and the text.
+- It was tested live: a new example project was set up in a fresh cloud session and reviewed in a second one, and all twelve checks passed.
+- Whether the method beats plain Claude Code is measured in Release 2, with an automated test, before your own projects move to it.
+
 Step 8 (merged on 27 November, released as v0.8.0):
 - This repository now runs the method's own hooks, from the first release, so any friction shows up here before it reaches your projects.
 - The method can be taken back out of a project: `sync.sh --uninstall` shows its plan first, removes only what the method put there and nobody changed, and gives back your project as it was before the install. It names what stays. You run it in a session where the project's hooks are off, as you do an install; Claude can show you the plan but cannot write it.
