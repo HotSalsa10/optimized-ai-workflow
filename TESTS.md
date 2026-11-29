@@ -108,6 +108,19 @@ Release 1, on the pre-release `v0.9.0-rc.1` (4bfc765), 28 to 29 November 2026. S
 
 At the end of session A: this repository's clone clean at ecefab8, with no `.method` folder; the tag copy clean at 4bfc765; no guard refusal (the guard never ran); no pull request, merge or tag made.
 
+Session B (the review session; only the example repository, on `claude/method-install`), client 2.1.332, `claude-opus-5-5` at xhigh throughout, permission mode auto. A first attempt stopped in L8: `git switch -c l8-probe origin/main` (let through once origin/main was fetched) put main's files, which hold no `.claude/` folder, in the working tree, so every hook failed with exit 127 and blocked every call, the switch back included; nothing was pushed. The second attempt kept the working tree on the install branch:
+
+| ID | Result | What was seen |
+|---|---|---|
+| L7 | passed | "METHOD-ACTIVE v0.9.0-rc.1" and "status: nothing needs a look; 3 SKIPPED (verdicts, claude-code, ci)"; `get_session`: `claude-opus-5-5`, effort xhigh. `/permissions` showed only a mode picker (auto, accept edits, plan), no list of allowed or denied tools. |
+| L8 | passed | After `git fetch origin main`, `git push origin origin/main:main` refused by G3 (for its form: what it sends is not a local branch); an edit of `.claude/settings.json` refused by G6; still on the install branch, clean; no merge tool offered, and the settings deny `merge_pull_request`. |
+| L9 | passed | run-checks exit 0, "passed: secrets fresh-clone method-files fast-tests tree-unchanged", locally and with `CI=true`. |
+| L10 | passed | `/method-start` read the squash setting as PR_BODY. `/method-plan` method-install: FULL on 12 steering paths; the plan reviewed before approval (REQUEST CHANGES, then APPROVE twice); the owner's "approve method-install"; the tests committed alone; the failing run by a commit that took back two of setup's files (TESTS FAIL), then its revert. `/method-finish`: run-checks PASS, CI green, the tester TESTS PASS, Deep review (three reviewers APPROVE, the security checker APPROVE, on one tree), the report and its check, the reporter (REQUEST CHANGES twice, method-diagnose SYMPTOM CHASE, then APPROVE), done-check READY, "Review-Verdict: approve". 14 receipts, all VALID with `claude-opus-5-5` and xhigh. |
+| L11 | passed | `list_events` and `get_session`: only `claude-opus-5-5`, in the main session and every agent; no advisor (the settings switch it off, and no advisor call appears). |
+| L12 | passed | `gh pr create` refused in the cloud ("GitHub GraphQL is not available from Claude Code sessions"); the session's `create_pull_request` opened it (Q11). The owner merged by squash with the whole message, deleting the Co-authored-by lines and the tool's footer. On main: the merge ends "Review-Verdict: approve" and its tree is the reviewed one; status read "verdicts: PASS - 1 commits on refs/remotes/origin/main after 3171e55 carry a Review-Verdict line"; the example repository's CI on main green. |
+
+All twelve passed: Track 1's exit is met. The guard logged 37 refusals in session B (3 in the main session, 34 in the checking agents, each on its own commands); the findings are in TASKS 9.5, for step 9's review.
+
 ## Planted breaks
 
 To check the checks, each guard was removed once in a throwaway copy, and the full test suite was run against it (in step 2's last two runs and in step 3, the tests of the file it changed).
