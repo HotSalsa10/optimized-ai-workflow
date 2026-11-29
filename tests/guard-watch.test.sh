@@ -211,14 +211,16 @@ done
 # a snapshot printed as characters wrote as one Latin-1 byte, not UTF-8)
 # is written as ASCII JSON and read back: with the snapshot read, a theme
 # change passes; a snapshot that cannot be read would leave the stricter
-# judging, which refuses a file that holds env.
-printf '{"theme": "dark", "env": {"FOO": "caf\303\251"}}\n' >"$user"
+# judging, which refuses a file that holds env. (Since step 9's review the
+# snapshot keeps a digest of env, so the non-ASCII value it holds as text
+# is a deny entry's, which it keeps as it is.)
+printf '{"theme": "dark", "env": {"FOO": "caf\303\251"}, "permissions": {"deny": ["Bash(echo caf\303\251)"]}}\n' >"$user"
 start s30 startup
 s30=$(snap s30)
-printf '{"theme": "light", "env": {"FOO": "caf\303\251"}}\n' >"$user"
+printf '{"theme": "light", "env": {"FOO": "caf\303\251"}, "permissions": {"deny": ["Bash(echo caf\303\251)"]}}\n' >"$user"
 change "a non-ASCII settings value round-trips through the snapshot, so a theme change beside it passes" s30 user_settings allow
 if [ -f "$s30" ] && ! LC_ALL=C grep -q '[^ -~]' "$s30"; then pass "the snapshot is written as ASCII JSON"; else fail "the snapshot is written as ASCII JSON" "$(od -c "$s30" 2>&1 | head -3)"; fi
-printf '{"theme": "dark", "env": {"FOO": "cafe"}}\n' >"$user"
+printf '{"theme": "dark", "env": {"FOO": "cafe"}, "permissions": {"deny": ["Bash(echo caf\303\251)"]}}\n' >"$user"
 change "a change to a non-ASCII env value is still refused" s30 user_settings G16
 # 25 older snapshots planted, each with its own time, beside a temporary
 # file and a name that is not a snapshot's: a new session's snapshot keeps
