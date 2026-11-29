@@ -1,5 +1,5 @@
-# The method's git list (G3, M130; docs/plans/step5.md, section 6.2;
-# DECISIONS A50). The guard lets a git command aimed at this project's
+# The method's git list (G3, M130). The guard lets a git command aimed
+# at this project's
 # repository through only when it matches a shape here, or in the project's
 # own .claude/method-local/git-shapes.txt (same form). A push is judged by
 # the guard itself, never by a shape, and so are git's global options:

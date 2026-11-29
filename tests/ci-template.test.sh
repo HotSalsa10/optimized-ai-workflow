@@ -10,14 +10,20 @@
 #   to a commit, top-level permissions, a timeout for each job) finds
 #   nothing;
 # - its triggers are exactly push (every branch) and workflow_dispatch;
-# - outside comments it names no secrets. and no github.token, and holds
-#   no ${{ }} expression at all;
+# - it names no secrets. and no github.token, and holds no ${{ }}
+#   expression at all, comments included (GitHub expands an expression in
+#   a run block's shell comment too; step 9's review, F6);
 # - its permissions are contents: read alone, at the top, and no job sets
 #   its own;
 # - checkout keeps persist-credentials: false and is pinned to ci.yml's
 #   commit;
-# - every run starts with the stop-commands line, and the last step runs
-#   CI=true bash scripts/method/run-checks.sh.
+# - every run is a literal block (|, with or without a chomping or indent
+#   indicator, never folded or on one line) whose first line that is not
+#   blank is the stop-commands line, and the last step runs CI=true bash
+#   scripts/method/run-checks.sh (a block read as YAML reads it, a # line
+#   in it being shell text; step 9's review, F7);
+# - the top, the job and its steps hold only the keys they need: no
+#   continue-on-error, if, shell or defaults (step 9's review, F33).
 # Then: setup seeds the template byte for byte and its card names the file
 # and exit 3; a second setup run, and one after the project changed the
 # file, leave it as it is; and in the project, whose check rows are all
@@ -124,13 +130,13 @@ code() {
   perl -ne 's/(?:^|\s)#.*//; print' "$1"
 }
 no_secret() {
-  c_hits=$(code "$1" | grep -n -i -e 'secrets\.' -e 'github\.token' -e '\${{' -e "secrets\[" -e "github\[")
+  c_hits=$(grep -n -i -e 'secrets\.' -e 'github\.token' -e '\${{' -e "secrets\[" -e "github\[" "$1")
   [ -z "$c_hits" ] || {
     printf '%s\n' "$c_hits"
     return 1
   }
 }
-each "outside comments it names no secret and no token, and holds no \${{ }} expression" no_secret
+each "it names no secret and no token, and holds no \${{ }} expression, comments included" no_secret
 
 # perm_lines FILE: each permissions: key with its indent and value, and the
 # lines listed under it
@@ -162,24 +168,69 @@ checkout() {
 }
 each "it checks out with ci.yml's pinned checkout commit, its only action, and persist-credentials: false" checkout
 
-# runs FILE: each run block's lines, the block's first line marked with >
+# runs FILE: a line RUN for each run key, then its block's lines, the
+# first that is not blank marked with >; a run that is not a literal block
+# is named. The block is read as YAML reads it: every line after the key
+# that is blank or indented past the key's own column, a # line included
+# (shell text there, not a YAML comment); outside a block a # line is a
+# comment
 runs() {
-  code "$1" | perl -ne 'if (/^(\s*)(?:- )?run:\s*\|\s*$/) { $ind = length $1; $first = 1; next }
-    if (defined $ind) { if (/^(\s*)\S/ && length $1 > $ind) { s/^\s+//; print $first ? "> $_" : $_; $first = 0; next } undef $ind }
-    print "run on one line: $_" if /^\s*(?:- )?run:\s*[^|\s]/'
+  perl -ne 'chomp; my ($sp) = /^( *)/;
+    if (defined $blk) {
+      if (/^\s*$/ || length $sp > $blk) { s/^\s+//; next if $first && $_ eq ""; print $first ? "> $_\n" : "$_\n"; $first = 0; next }
+      undef $blk;
+    }
+    next if /^\s*(?:#|$)/;
+    if (/^( *)(- )?run:\s*(.*?)\s*$/) {
+      print "RUN\n";
+      my ($ind, $dash, $v) = (length $1, $2 // "", $3);
+      if ($v =~ /^\|[-+0-9]*(?:\s+#.*)?$/) { $blk = $ind + length $dash; $first = 1 }
+      elsif ($v =~ /^>/) { print "run folded: $_\n" }
+      else { print "run on one line: $_\n" }
+    }' "$1"
 }
 stops() {
   r_got=$(runs "$1")
+  r_keys=$(printf '%s\n' "$r_got" | grep -c -x 'RUN')
   r_first=$(printf '%s\n' "$r_got" | grep -c '^> ')
   r_stop=$(printf '%s\n' "$r_got" | grep -c -x -F '> echo "::stop-commands::stop-$RANDOM$RANDOM$RANDOM"')
-  r_last=$(printf '%s\n' "$r_got" | tail -n 1)
-  [ "$r_first" -ge 1 ] && [ "$r_first" = "$r_stop" ] && ! printf '%s\n' "$r_got" | grep -q '^run on one line' &&
+  r_last=$(printf '%s\n' "$r_got" | grep -v -x 'RUN' | grep -v '^$' | tail -n 1)
+  [ "$r_keys" -ge 1 ] && [ "$r_first" = "$r_keys" ] && [ "$r_stop" = "$r_keys" ] && ! printf '%s\n' "$r_got" | grep -q -e '^run on one line' -e '^run folded' &&
     [ "$r_last" = 'CI=true bash scripts/method/run-checks.sh' ] || {
     printf '%s\n' "$r_got"
     return 1
   }
 }
 each "every run starts with the stop-commands line, and the last runs CI=true bash scripts/method/run-checks.sh" stops
+
+# keys_of FILE: "top: KEY", "job: KEY" and "step: KEY" for each key at the
+# top, in a job and in a step, block scalars and comments left out
+keys_of() {
+  perl -ne 'chomp; my ($sp) = /^( *)/; $sp = length $sp;
+    if (defined $blk) { next if /^\s*$/ || $sp > $blk; undef $blk }
+    next if /^\s*(?:#|$)/;
+    next unless /^( *)(- )?([A-Za-z0-9_-]+):\s*(.*?)\s*$/;
+    my ($i, $d, $k, $v) = (length $1, $2 // "", $3, $4);
+    $blk = $i + length $d if $v =~ /^[|>]/;
+    if ($i == 0 && $d eq "") { $top = $k; print "top: $k\n"; next }
+    next unless $top eq "jobs";
+    if ($i == 4 && $d eq "") { print "job: $k\n" }
+    elsif (($i == 6 && $d ne "") || ($i == 8 && $d eq "")) { print "step: $k\n" }' "$1"
+}
+# bad_keys: the lines of keys_of's output whose key is not expected there
+bad_keys() {
+  perl -ne 'my %ok = (top => [qw(name on permissions jobs)], job => [qw(name runs-on timeout-minutes steps)],
+      step => [qw(name uses with run env id working-directory)]);
+    my ($kind, $k) = /^(\w+): (.*)$/ or next; print "$kind: $k\n" unless grep { $_ eq $k } @{ $ok{$kind} }'
+}
+only_keys() {
+  y_bad=$(keys_of "$1" | bad_keys)
+  [ -z "$y_bad" ] && [ "$(keys_of "$1" | grep -c '^step: run$')" -ge 1 ] || {
+    printf 'keys not expected: %s\n' "$(printf '%s' "$y_bad" | tr '\n' ';')"
+    return 1
+  }
+}
+each "the top, the job and its steps hold only the keys they need (no continue-on-error, if, shell or defaults)" only_keys
 
 n="setup seeds it byte for byte, and its card names the file and what exit 3 means"
 if wanted "$n"; then
@@ -218,7 +269,7 @@ fi
 # (bash -e), in the project: with no check row on, exit 3
 n="in a project whose check rows are all off, the seeded run step gives exit 3"
 if wanted "$n"; then
-  runs "$p/$seeded_rel" | awk '/^> /{b=""} {b=b $0 "\n"} END{printf "%s", b}' | sed 's/^> //' >"$work/step.sh"
+  runs "$p/$seeded_rel" | grep -v -x 'RUN' | awk '/^> /{b=""} {b=b $0 "\n"} END{printf "%s", b}' | sed 's/^> //' >"$work/step.sh"
   out=$(cd "$p" && bash -e "$work/step.sh" 2>&1)
   rc=$?
   if [ "$rc" -eq 3 ] && printf '%s\n' "$out" | grep -q '^run-checks: SKIPPED - ' && printf '%s\n' "$out" | grep -q 'CI'; then

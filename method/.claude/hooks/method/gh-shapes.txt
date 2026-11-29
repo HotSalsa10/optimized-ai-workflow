@@ -1,5 +1,5 @@
-# The method's gh list (G4, M131; docs/plans/step5.md, section 6.2;
-# DECISIONS A50, A65). The guard lets a gh command through only when it
+# The method's gh list (G4, M131).
+# The guard lets a gh command through only when it
 # matches a shape here, or in the project's own
 # .claude/method-local/gh-shapes.txt (same form). `gh`, `gh --version`,
 # `gh version` and `gh help` always pass, and so does --help (or -h,

@@ -191,17 +191,48 @@ fi
 
 # 8. no file under method/ promises this repository's step 9 (step 9.4;
 # DECISIONS A74 (3)): what a project receives names no step of this
-# repository's plan still to come; Release 1 ends with step 9
+# repository's plan still to come; Release 1 ends with step 9. Since step
+# 9's review (F37): also the plan's file name (step9.md), a list of steps
+# ending in 9 (steps 8 and 9, steps 7 to 9), and a step wrapped onto the
+# next line, as each file's lines are read joined, a comment's marks left
+# out
 # shellcheck disable=SC2016 # perl code, expanded by perl
 step_scan='
   chomp; my $f = $_; $n++;
   open my $h, "<", $f or do { print "cannot read $f\n"; next };
-  { local $/ = "\n"; while (my $l = <$h>) { print "$f line $.: $1\n" while $l =~ /(?<![A-Za-z0-9])(steps?[ -]9)(?![0-9])/gi } }
+  { local $/; my $t = <$h> // ""; $t =~ s/\n[ \t]*(?:#+|\/\/+|\*|<!--)?[ \t]*/ /g;
+    print "$f: $1\n" while $t =~ /(?<![A-Za-z0-9])(steps?[ -]?9|steps? [0-9]+(?:(?:, | and | to )[0-9]+)*(?:,? and | to |, )9)(?![0-9])/gi }
   close $h;
   END { print "EXAMINED ", $n + 0, "\n" }'
 found=$(cd "$root" && find method -type f -print0 | perl -0ne "$step_scan")
 examined=$(printf '%s\n' "$found" | sed -n 's/^EXAMINED //p')
 name="no file under method/ names step 9 of this repository's plan"
+if [ -z "$examined" ] || [ "$examined" -eq 0 ]; then
+  fail "$name: examined no file"
+elif [ "$(printf '%s\n' "$found" | grep -c -v '^EXAMINED ')" -ne 0 ]; then
+  fail "$name" "$(printf '%s\n' "$found" | grep -v '^EXAMINED ')"
+else
+  pass "$name ($examined files)"
+fi
+
+# 9. no page or list under method/ cites this repository's own records by
+# their IDs (step 9's review, F13 and F26; DECISIONS A74 (3)): in a
+# project, A57, SPEC R4 or docs/plans/step5.md point at nothing, or at the
+# project's own numbering. The pages and lists are the .md, .txt and .tsv
+# files; the rules' M IDs and the guard's G IDs are the method's own and
+# ship with it, and the templates (.tmpl) start the project's own records
+# shellcheck disable=SC2016 # perl code, expanded by perl
+id_scan='
+  chomp; my $f = $_; $n++;
+  open my $h, "<", $f or do { print "cannot read $f\n"; next };
+  while (my $l = <$h>) {
+    print "$f line $.: $1\n" while $l =~ /((?<![A-Za-z0-9_.\/-])[ADFRS][0-9]{1,3}(?![0-9A-Za-z_])|docs\/plans\/|DECISIONS A[0-9]|SPEC R[0-9]|RISKS #[0-9])/g;
+  }
+  close $h;
+  END { print "EXAMINED ", $n + 0, "\n" }'
+found=$(cd "$root" && find method -type f \( -name '*.md' -o -name '*.txt' -o -name '*.tsv' \) -print0 | perl -0ne "$id_scan")
+examined=$(printf '%s\n' "$found" | sed -n 's/^EXAMINED //p')
+name="no page or list under method/ cites this repository's records by their IDs"
 if [ -z "$examined" ] || [ "$examined" -eq 0 ]; then
   fail "$name: examined no file"
 elif [ "$(printf '%s\n' "$found" | grep -c -v '^EXAMINED ')" -ne 0 ]; then

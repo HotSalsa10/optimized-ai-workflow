@@ -1,5 +1,5 @@
-# The method's MCP list (G4, M131; docs/plans/step5.md, section 6.2 and
-# D10; DECISIONS A65). An MCP tool whose name starts with get_, list_,
+# The method's MCP list (G4, M131).
+# An MCP tool whose name starts with get_, list_,
 # search_ or read_, or ends with _read, passes as a read. So do the tools
 # that act only on this session: send_later, subscribe_pr_activity and
 # unsubscribe_pr_activity. Every other MCP tool passes only when it is

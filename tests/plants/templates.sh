@@ -76,5 +76,19 @@ plant "step 9 put back in docs/method/why.md, as a promise" \
   "no file under method/ names step 9 of this repository's plan" \
   "printf 'CI compares the files with the release (step 9).\n' >>method/docs/method/why.md" "grep -q '(step 9)' method/docs/method/why.md"
 
+# (step 9's review, F37, F13 and F26)
+plant "the plan's file name in a code comment" \
+  "no file under method/ names step 9 of this repository's plan" \
+  "printf '# see docs/plans/step9.md\n' >>method/scripts/method/lib/watch.pl" "grep -q 'plans/step9.md' method/scripts/method/lib/watch.pl"
+plant "step 9 wrapped onto a comment's next line" \
+  "no file under method/ names step 9 of this repository's plan" \
+  "printf '# the files are compared in step\n# 9, on the tag\n' >>method/scripts/method/lib/watch.pl" "grep -q '^# 9, on the tag' method/scripts/method/lib/watch.pl"
+plant "a decision's ID put back in the hooks README" \
+  "no page or list under method/ cites this repository's records by their IDs" \
+  "printf 'The whole call is judged (A57).\n' >>method/.claude/hooks/method/README.md" "grep -q '(A57)' method/.claude/hooks/method/README.md"
+plant "a plan's path put back in the git list's header" \
+  "no page or list under method/ cites this repository's records by their IDs" \
+  "printf '# (docs/plans/step5.md, section 6.2)\n' >>method/.claude/hooks/method/git-shapes.txt" "grep -q 'plans/step5.md' method/.claude/hooks/method/git-shapes.txt"
+
 echo "plants: templates: $tests_pass passed, $tests_fail failed, $tests_skip skipped"
 [ "$tests_fail" -eq 0 ]

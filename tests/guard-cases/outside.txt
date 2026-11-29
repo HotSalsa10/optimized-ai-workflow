@@ -110,6 +110,10 @@ gh run view 123 --log
 gh search code "a phrase"
 @@ allow Bash gh api GET passes
 gh api repos/o/r/pulls --paginate --jq '.[].title'
+@@ allow Bash gh api GET in method-finish's form, the colon as %3A, passes
+gh api 'repos/{owner}/{repo}/pulls?state=open&head={owner}%3Arepo-cleanup' --jq '.[] | select(.head.ref == "repo-cleanup") | [.number, .html_url] | @tsv'
+@@ allow Bash gh api GET in method-start's form, the colon as %3A, passes
+gh api 'repos/{owner}/{repo}/pulls?state=closed&head={owner}%3Arepo-cleanup' --jq '.[] | select(.merged_at and .head.ref == "repo-cleanup") | [.number, .head.sha, .merged_at] | @tsv'
 @@ allow Bash gh auth status passes
 gh auth status
 @@ allow Bash gh --version passes

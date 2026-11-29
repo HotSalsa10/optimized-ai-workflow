@@ -228,6 +228,19 @@ lp_plant "method-start no longer saying not to follow the refusal's gh api -f ad
   's/ Never follow that refusal\x27s advice to write with \x60gh api \.\.\. -f\x60: the guard refuses it, and this skill writes nothing\.//' \
   "Never follow that refusal" \
   "cloud: both skills say never to follow the refusal's advice"
+# (step 9's review, F2, F4 and F5)
+lp_plant "method-finish's head filter written with a bare colon" "$finish" \
+  's/head=\{owner\}%3A/head={owner}:/g' \
+  'head={owner}%3A' \
+  "cloud: neither skill writes the head filter's colon bare"
+lp_plant "method-start's merged read without the branch's own name" "$start" \
+  's/ and \.head\.ref == "<branch>"//' \
+  '.head.ref == "<branch>"' \
+  "cloud: method-start reads the open pull requests with a GET"
+lp_plant "method-finish's stop leaving lines below the verdict line" "$finish" \
+  's/, and to leave nothing below the Review-Verdict line: delete the Co-authored-by lines GitHub adds and any footer a GitHub tool added, so that the verdict line is the message\x27s last\./. /' \
+  'leave nothing below the Review-Verdict line' \
+  "cloud: method-finish's stop gives the whole merge message"
 
 echo "plants: lint-prompts: $tests_pass passed, $tests_fail failed, $tests_skip skipped"
 [ "$tests_fail" -eq 0 ]

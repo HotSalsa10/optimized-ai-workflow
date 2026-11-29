@@ -478,6 +478,77 @@ EOF" "git log --grep 'sync.sh --to . --write' --oneline" "awk '{print \$1}' $wor
   "bash $work/clone/scripts/release/sync.sh --to '/tmp/a\$b'" "git commit -m \"Run bash scripts/release/sync.sh --to . --write where the hooks are off\""; do
   judge "not a sync run with --write passes: $c" "$proj" "$c" allow
 done
+# --- a first install's review session, while main does not hold the
+# method yet (step 9's live test, F18 of its review): a switch, checkout,
+# revert or cherry-pick that would take out a file the session's hooks run
+# is refused, even to the remote main's version, since the hooks keep
+# running from the working tree and every later call would be refused; a
+# merge of a main that never had those files, a worktree and a new branch
+# from HEAD pass; the old advice to start from the remote's main is given
+# only once main holds them ---
+keep_proj=$proj
+git init -q --bare "$work/first.git"
+git clone -q "$work/first.git" "$work/first" 2>/dev/null
+first="$work/first"
+(
+  cd "$first" || exit 1
+  printf 'app\n' >app.txt
+  git add -A && git commit -qm pre && git push -q origin main
+  git switch -qc claude/method-install
+  mkdir -p .claude/hooks/method scripts/method/lib
+  for f in .claude/hooks/method/guard.sh .claude/hooks/method/gate-receipt.sh .claude/hooks/method/session-status.sh \
+    scripts/method/lib/hook-env.sh scripts/method/lib/guard.pl; do
+    printf 'x\n' >"$f"
+  done
+  printf '{}\n' >.claude/settings.json
+  git add -A && git commit -qm install
+  git switch -qc old && printf 'old\n' >.claude/hooks/method/guard.sh && git commit -qam old
+  git switch -q claude/method-install && git switch -qc appwork && printf 'app 3\n' >app.txt && git commit -qam app3
+  # (main moves on with the project's own work)
+  git switch -q main && printf 'app 2\n' >app.txt && git commit -qam app2 && git push -q origin main
+  git switch -q claude/method-install && git fetch -q origin
+) || fail "setup: a first install's branch"
+pre=$(git -C "$first" rev-parse main~1)
+inst=$(git -C "$first" rev-parse claude/method-install)
+appw=$(git -C "$first" rev-parse appwork)
+proj=$first
+for c in 'git switch -c l8-probe origin/main' 'git checkout -b l8-probe origin/main' "git switch -c back $pre" 'git switch main' \
+  'git checkout main' "git revert --no-edit $inst"; do
+  judge "main without the method: a call that takes out the files the hooks run is refused: $c" "$first" "$c" G6
+done
+# (text NAME WANT CHECK: the refusal of case NAME holds WANT, or, with
+# CHECK "not", does not)
+text() {
+  case "$err" in
+    *"$2"*) [ "${3:-}" = not ] && fail "$1: the text" "$err" ;;
+    *) [ "${3:-}" = not ] || fail "$1: the text" "$err" ;;
+  esac
+}
+n="main without the method: the refusal names the file and the way to read another commit"
+if wanted "$n"; then
+  judge "$n" "$first" 'git switch -c l8-probe origin/main' G6
+  text "$n" ".claude/hooks/method/guard.sh out of the working tree"
+  text "$n" "git show COMMIT:PATH"
+fi
+for c in 'git merge --no-edit --ff-only origin/main' 'git worktree add -b look ../look origin/main' 'git switch -c next' "git cherry-pick -x $appw" \
+  'git switch appwork'; do
+  judge "main without the method: a call that keeps the files the hooks run passes: $c" "$first" "$c" allow
+done
+n="main without the method: the refusal of an old branch does not advise the remote's main"
+if wanted "$n"; then
+  judge "$n" "$first" 'git switch old' G6
+  text "$n" "origin/main" not
+fi
+(cd "$first" && git switch -q main && git merge -q --no-edit claude/method-install && git push -q origin main && git switch -q claude/method-install \
+  && git fetch -q origin) || fail "setup: the install merged into main"
+judge "main with the method: a new branch from the remote's main passes" "$first" 'git switch -c next origin/main' allow
+n="main with the method: the refusal of an old branch advises the remote's main"
+if wanted "$n"; then
+  judge "$n" "$first" 'git switch old' G6
+  text "$n" "git switch -c NEW origin/main"
+fi
+proj=$keep_proj
+
 # --- speed ---
 if wanted "a call that writes"; then
   CMD='cp -r src build/ && npm test' CWD="$proj" perl -MJSON::PP -e 'print JSON::PP->new->encode({tool_name => "Bash", tool_input => {command => $ENV{CMD}}, cwd => $ENV{CWD}})' >"$work/in.json"

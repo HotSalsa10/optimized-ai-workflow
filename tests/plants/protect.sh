@@ -220,5 +220,18 @@ plant "a read-only command naming the words refused" "not a sync run with --writ
 plant "a here-document to cat read as code" "not a sync run with --write passes: cat <<" \
   "    next unless grep { /\\A(?:an inline program for|a pipe, here-document or here-string into|a program for \\S+ from) / ||" '    next unless 1 || grep { 0 ||'
 
+# --- step 9's repair (F18): the files the session's hooks run ---
+w="main without the method:"
+plant "the hooks' files check removed" "$w a call that takes out the files the hooks run is refused: git switch -c l8-probe" '      if (@$g) {' '      if (0) {'
+plant "a revert's files not judged for the hooks' files" "$w a call that takes out the files the hooks run is refused: git revert" \
+  '  my %only = map { $_ => 1 } $only ? @$only : @HOOK_FILES;' '  return [] if $only; my %only = map { $_ => 1 } @HOOK_FILES;'
+plant "a merge judged by its other side alone" "$w a call that keeps the files the hooks run passes: git merge" \
+  "  return \$g unless \$g && @\$g && (\$sub eq 'merge' || \$sub eq 'pull');" '  return $g;'
+plant "a worktree judged for the hooks' files" "$w a call that keeps the files the hooks run passes: git worktree add" "    unless (\$sub eq 'worktree') {" '    {'
+plant "the guard not first among the hooks' files" "$w the refusal names the file and the way to read another commit" \
+  'my @HOOK_FILES = qw(.claude/hooks/method/guard.sh ' 'my @HOOK_FILES = qw('
+plant "the advice given whatever main holds" "$w the refusal of an old branch does not advise the remote's main" ' if $mg && !@$mg;' ';'
+plant "the advice never given" "main with the method: the refusal of an old branch advises the remote's main" ' if $mg && !@$mg;' ' if 0;'
+
 echo "plants: protected files: $tests_pass passed, $tests_fail failed, $tests_skip skipped"
 [ "$tests_fail" -eq 0 ]

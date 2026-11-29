@@ -1,5 +1,5 @@
-# The one verdict vocabulary (rule M039). The words are settled in DECISIONS
-# A10 and A71. Scripts and tests read them through lib/verdicts.pl; no script
+# The one verdict vocabulary (rule M039), settled in the method's own
+# decisions. Scripts and tests read them through lib/verdicts.pl; no script
 # spells them out itself, and a test checks that.
 # Each line: KIND<TAB>WORDS<TAB>MEANING. Lines starting with # are comments.
 #   verdict           a word a checking agent opens its answer with
@@ -7,7 +7,7 @@
 #   trailer           a trailer value that stands alone
 #   trailer-reason    a trailer value followed by " - " and a reason
 #   ready             a trailer value done-check takes as ready to merge;
-#                     each is also a trailer value (DECISIONS A10, SPEC R4)
+#                     each is also a trailer value
 #   gate-verdict      the name of a gate, a checking agent whose report
 #   gate-diagnosis    gate-receipt checks; the kind without "gate-" is the
 #   gate-test-result  kind of word the gate's report opens with (verdict,
@@ -21,8 +21,8 @@
 #   end-key           the word that opens a gate report's last line, before
 #                     the tree id the gate was given at its start (one line)
 # Some lines are read by their place, so their order is part of the file
-# (DECISIONS A10 and A71; Verdicts::roles reads them; tests/verdicts.test.sh
-# checks them against the records):
+# (Verdicts::roles reads them; the method's own tests check them against
+# its records):
 #   verdict           the first word approves
 #   test-result       pass, then fail, then not run (exactly three)
 #   gate-verdict      the reviewer, then the security checker, then the
@@ -37,7 +37,7 @@ trailer	approve	reviewed and approved
 trailer	request-changes-resolved	every requested change was made and checked
 trailer-reason	request-changes-open	changes are still open; the reason names them
 trailer-reason	not-required	no review was needed; the reason says why
-ready	approve	the only trailer value that lets a change merge: the review approved this version (SPEC R4)
+ready	approve	the only trailer value that lets a change merge: the review approved this version
 gate-verdict	method-reviewer	the reviewer; its report opens with a verdict word
 gate-verdict	method-security-checker	the security checker; its report opens with a verdict word
 gate-verdict	method-reporter	the reporter; its report opens with a verdict word

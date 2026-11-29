@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Plants for tests/ci-template.test.sh (step 9.3, M166): each break, made in
 # a throwaway copy of the repo, must turn the test red for its stated
-# reason. Two more are judged by the tests that read the seeded file
-# elsewhere: tests/examples.test.sh (the run step in each example) and
-# tests/uninstall.test.sh (uninstall names the file as setup's).
+# reason. Three more are judged by the tests that read the seeded file
+# elsewhere: tests/examples.test.sh (the run step in each example),
+# tests/uninstall.test.sh (uninstall names the file as setup's) and
+# tests/setup.test.sh (the seeded files include it).
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tests/lib.sh
@@ -54,11 +55,11 @@ plant "push limited to main" \
   "perl -pi -e 's/^    branches: \[\"\*\*\"\]\$/    branches: [main]/' $t" "grep -q -x '    branches: \[main\]' $t"
 
 plant "a secrets. reference in the run step's environment" \
-  "outside comments it names no secret and no token" \
+  "it names no secret and no token" \
   "perl -pi -e 's/^      - name: Run the checks\$/      - name: Run the checks\n        env:\n          KEY: \\\${{ secrets.KEY }}/' $t" "grep -q 'secrets.KEY' $t"
 
 plant "the token handed to a step" \
-  "outside comments it names no secret and no token" \
+  "it names no secret and no token" \
   "perl -pi -e 's/^      - name: Run the checks\$/      - name: Run the checks\n        env:\n          GH: \\\${{ github.token }}/' $t" "grep -q 'github.token' $t"
 
 plant "checkout pinned by tag" \
@@ -102,6 +103,44 @@ plant "uninstall not naming the CI workflow as setup's" \
   "after /method-setup, its files stay and the output lists exactly the files that mention the method" \
   "perl -pi -e 's/\\\$t eq .method-checks\.yml. \? .\.github\/workflows\/method-checks\.yml. : //' scripts/release/lib/uninstall.pl" "! grep -q 'method-checks' scripts/release/lib/uninstall.pl" \
   tests/uninstall.test.sh only
+
+# (step 9's review: F6, F7, F33 and F8)
+plant "a secret after a shell comment's mark in the run block" \
+  "it names no secret and no token" \
+  "perl -pi -e 's/^(          CI=true bash scripts\/method\/run-checks\.sh)\$/\$1 # \\\${{ secrets.KEY }}/' $t" "grep -q 'run-checks.sh # ' $t"
+
+plant "a run block that opens with a comment" \
+  "every run starts with the stop-commands line" \
+  "perl -pi -e 's/^(          echo \"::stop-commands::)/          # the checks\n\$1/' $t" "grep -q -x '          # the checks' $t"
+
+plant "a step whose run block is |- without the stop-commands line" \
+  "every run starts with the stop-commands line" \
+  "perl -pi -e 's/^(      - name: Run the checks)\$/      - name: Own\n        run: |-\n          echo own\n\$1/' $t" "grep -q -x '        run: |-' $t"
+
+plant "a step whose run block opens with a blank line and no stop-commands line" \
+  "every run starts with the stop-commands line" \
+  "perl -pi -e 's/^(      - name: Run the checks)\$/      - name: Own\n        run: |2\n\n          echo own\n\$1/' $t" "grep -q -x '        run: |2' $t"
+
+plant "continue-on-error on the run step" \
+  "the top, the job and its steps hold only the keys they need" \
+  "perl -pi -e 's/^(      - name: Run the checks)\$/\$1\n        continue-on-error: true/' $t" "grep -q -x '        continue-on-error: true' $t"
+
+plant "shell: sh on the run step" \
+  "the top, the job and its steps hold only the keys they need" \
+  "perl -pi -e 's/^(      - name: Run the checks)\$/\$1\n        shell: sh/' $t" "grep -q -x '        shell: sh' $t"
+
+plant "continue-on-error on the job" \
+  "the top, the job and its steps hold only the keys they need" \
+  "perl -pi -e 's/^(    timeout-minutes: 30)\$/\$1\n    continue-on-error: true/' $t" "grep -q -x '    continue-on-error: true' $t"
+
+plant "setup overwriting a CI file the project changed" \
+  "a second setup run, and one after the project changed the file, leave it as it is" \
+  "perl -0pi -e 's/    if \(!defined \\\$cur\) \{\n      my \\\$new = /    if (!defined \\\$cur || (\\\$target eq \\\$CI && \\\$cur ne \\\$t)) {\n      my \\\$new = /' method/scripts/method/lib/setup.pl" "grep -q 'target eq \$CI && \$cur ne \$t' method/scripts/method/lib/setup.pl"
+
+plant "the template not seeded where setup puts the workflow, seen by setup's own test" \
+  "the seeded files include the CI workflow, .github/workflows/method-checks.yml, as the template's bytes" \
+  "perl -ni -e 'print unless /^  return \\\$CI if /' method/scripts/method/lib/setup.pl" "! grep -q 'return \$CI if' method/scripts/method/lib/setup.pl" \
+  tests/setup.test.sh only
 
 echo "plants: CI template: $tests_pass passed, $tests_fail failed, $tests_skip skipped"
 [ "$tests_fail" -eq 0 ]

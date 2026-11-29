@@ -54,7 +54,10 @@
 #   Protect::git_versions(DIR, SUB, WORDS, PROJECT) () or ('G6', TEXT): a
 #     switch, checkout, merge, cherry-pick, revert or worktree add that
 #     would leave a protected file at a version that is neither HEAD's nor
-#     the remote main's.
+#     the remote main's; and a switch, checkout, merge, pull, cherry-pick
+#     or revert that would take out of the working tree a file the
+#     session's own hooks run (@HOOK_FILES), even when the remote main
+#     lacks it too, as before a first install is merged.
 #   Protect::effort(IN, PROJECT) TEXT or undef (G12): the session's first
 #     main-session tool call at an effort below the one the project's
 #     profile sets gets one warning: the lock's profile line and that row's
@@ -1100,6 +1103,44 @@ sub kept {
   return grep { my $k = key($_); index($k, $skills) != 0 || index($k, $method) == 0 } @_;
 }
 
+# the files the session's own hooks run: the hooks keep running from the
+# working tree for the rest of the session, so a tree without them leaves
+# every later call refused, the way back included (seen live in a first
+# install's review session, before main held the method)
+my @HOOK_FILES = qw(.claude/hooks/method/guard.sh .claude/hooks/method/gate-receipt.sh .claude/hooks/method/session-status.sh scripts/method/lib/hook-env.sh scripts/method/lib/guard.pl);
+
+# gone DIR SUB REV ONLY: the files of @HOOK_FILES (of ONLY, when given)
+# that HEAD has and the tree SUB would leave lacks: REV's for a switch, a
+# checkout, a cherry-pick or a revert; for a merge or a pull, only those the
+# merge base had too, as a merge keeps the files the other side never had.
+# undef when that cannot be told
+sub gone {
+  my ($dir, $sub, $rev, $only) = @_;
+  my %only = map { $_ => 1 } $only ? @$only : @HOOK_FILES;
+  my @want = grep { $only{$_} } @HOOK_FILES;
+  return [] unless @want;
+  my $top = top_of($dir);
+  return undef unless defined $top;
+  # (in @HOOK_FILES's order, the guard first)
+  my $d = sub {
+    my ($a, $b) = @_;
+    my ($st, $out) = Git::run('-C', $top, 'diff', '--no-ext-diff', '--no-textconv', '--name-only', '--diff-filter=D', '-z', $a, $b, '--', @want);
+    return undef unless $st == 0;
+    my %out = map { $_ => 1 } split /\0/, $out;
+    return [grep { $out{$_} } @want];
+  };
+  my $g = $d->('HEAD', $rev);
+  return $g unless $g && @$g && ($sub eq 'merge' || $sub eq 'pull');
+  my ($st, $out) = Git::run('-C', $top, 'merge-base', 'HEAD', $rev);
+  my ($base) = $st == 0 ? split(/\n/, $out) : ();
+  # (no merge base: an unrelated history, whose merge keeps both sides)
+  return [] unless defined $base && $base ne '';
+  my $b = $d->($base, $rev);
+  return undef unless $b;
+  my %had = map { $_ => 1 } @$b;
+  return [grep { $had{$_} } @$g];
+}
+
 # the protected files whose version differs between commits A and B, or
 # undef when that cannot be told
 sub differ {
@@ -1188,18 +1229,35 @@ sub git_versions {
     $main = $m[0] if @m && defined $m[0];
     chdir $old if defined $old;
   }
+  my $cannot = "whether this $sub changes the method's protected files cannot be told, so it is refused; tell the owner what you needed";
   for my $t (@targets) {
     my ($cmt, $only) = @$t;
+    # (a worktree is another folder: it takes nothing out of this one)
+    unless ($sub eq 'worktree') {
+      my $g = gone($dir, $sub, $cmt, $only);
+      return ('G6', $cannot) unless $g;
+      if (@$g) {
+        my $shown = $g->[0] =~ m{\A[A-Za-z0-9._/-]{1,200}\z} ? $g->[0] : 'a file the hooks run';
+        return ('G6', "this $sub would take $shown out of the working tree, and this session's hooks run it: every later call would then be refused, the way back too. Stay on this branch; to read another commit's files use git show COMMIT:PATH, or tell the owner what you needed");
+      }
+    }
     my $d = differ($dir, 'HEAD', $cmt, $only ? @$only : ());
-    return ('G6', "whether this $sub changes the method's protected files cannot be told, so it is refused; tell the owner what you needed") unless $d;
+    return ('G6', $cannot) unless $d;
     next unless @$d;
     my $m = defined $main && $main ne '' ? differ($dir, $main, $cmt, @$d) : $d;
-    return ('G6', "whether this $sub changes the method's protected files cannot be told, so it is refused; tell the owner what you needed") unless $m;
+    return ('G6', $cannot) unless $m;
     next unless @$m;
     my $shown = $m->[0] =~ m{\A[A-Za-z0-9._/-]{1,200}\z} ? $m->[0] : 'a protected file';
     # (an old local branch is usually only behind the remote's main: the
     # way forward is a new branch from there; 5.7 repair loop 1)
-    my $way = $sub eq 'switch' || $sub eq 'checkout' ? "; if that branch is only behind the remote's main, start a new branch from it instead (git switch -c NEW origin/main)" : '';
+    # (only when the remote's main holds the files the hooks run: before a
+    # first install is merged it does not, and that switch would lock the
+    # session out)
+    my $way = '';
+    if (($sub eq 'switch' || $sub eq 'checkout') && defined $main && $main ne '') {
+      my $mg = gone($dir, 'switch', $main);
+      $way = "; if that branch is only behind the remote's main, start a new branch from it instead (git switch -c NEW origin/main)" if $mg && !@$mg;
+    }
     return ('G6', "this $sub would bring $shown to a version that is neither this branch's nor the remote main's$way$NO");
   }
   return ();

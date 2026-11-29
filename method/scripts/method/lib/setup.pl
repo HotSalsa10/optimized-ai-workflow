@@ -718,7 +718,7 @@ sub plan {
     push @card, "CI: $CI runs these checks on GitHub on every push"
       . ($ci->[0] eq 'kept' ? '; it was there already, so setup left it as it is.' : '.');
     push @card, "CI's exit 3 means nothing failed, but a check that applies there was SKIPPED or no row of checks/*.tsv runs there:"
-      . " install what the row needs in the workflow's set-up place, or turn on a row that runs in CI.";
+      . " install what the row needs in the workflow's set-up place, turn on a row that runs in CI, or set PRODUCT_PATHS in .claude/method.conf.";
   }
   push @card, 'Takes effect: files now; the profile from your next session.';
   return $r;

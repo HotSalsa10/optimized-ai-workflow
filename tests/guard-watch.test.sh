@@ -237,6 +237,37 @@ fi
 PROJ="$proj" perl -e 'my $t = time + 3600; for my $i (100 .. 121) { my $p = sprintf "%s/.git/method-settings-%016x.json", $ENV{PROJ}, $i; open my $o, ">", $p or die; print $o "{}"; close $o; utime $t, $t, $p or die }'
 start s32 startup
 if [ -f "$(snap s32)" ]; then pass "a new session's snapshot is kept even when 20 others carry later times"; else fail "a new session's snapshot is kept even when 20 others carry later times" "it was pruned at once"; fi
+# (step 9's repair, F19 of its review) the snapshot holds a digest of each
+# watched key but disableAllHooks and disableSkillShellExecution, never a
+# setting's value: an env value, a helper's command or a hook's command
+# can be a secret, and the snapshot stays in git's folder for 20 sessions;
+# a change is still told by its digest, and a snapshot taken before the
+# digests, which holds the text, is compared as its digest
+printf '{"theme": "dark", "env": {"API_TOKEN": "tok-in-user-41"}, "apiKeyHelper": "echo helper-in-user-41", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo hook-in-user-41"}]}]}, "enabledPlugins": {"plug-in-user-41@m": true}, "disableAllHooks": false}\n' >"$user"
+printf '{"env": {"LOCAL_KEY": "key-in-local-41"}, "statusLine": {"type": "command", "command": "echo status-in-local-41"}}\n' >"$local_s"
+start s41 startup
+s41=$(snap s41)
+if [ -f "$s41" ] && ! grep -q 'in-user-41\|in-local-41' "$s41" && grep -q '"disableAllHooks":"false"' "$s41"; then
+  pass "the snapshot holds no settings value, only digests, but disableAllHooks as it is"
+else
+  fail "the snapshot holds no settings value, only digests, but disableAllHooks as it is" "$(cat "$s41" 2>&1)"
+fi
+printf '{"theme": "light", "env": {"API_TOKEN": "tok-in-user-41"}, "apiKeyHelper": "echo helper-in-user-41", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo hook-in-user-41"}]}]}, "enabledPlugins": {"plug-in-user-41@m": true}, "disableAllHooks": false}\n' >"$user"
+change "with digests in the snapshot, a theme change beside env, a helper and hooks passes" s41 user_settings allow
+printf '{"theme": "light", "env": {"API_TOKEN": "tok-in-user-42"}, "apiKeyHelper": "echo helper-in-user-41", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo hook-in-user-41"}]}]}, "enabledPlugins": {"plug-in-user-41@m": true}, "disableAllHooks": false}\n' >"$user"
+change "with digests in the snapshot, a changed env value is refused" s41 user_settings G16
+printf '{"env": {"LOCAL_KEY": "key-in-local-41"}, "statusLine": {"type": "command", "command": "echo status-in-local-42"}}\n' >"$local_s"
+change "with digests in the snapshot, a changed statusLine command is refused" s41 local_settings G16
+# a snapshot in the form taken before the digests
+printf '{"theme": "dark", "env": {"FOO": "old-form"}}\n' >"$user"
+printf '{"theme": "light"}\n' >"$local_s"
+s42=$(snap s42)
+printf '{"user_settings":{"deny":[],"env":"{\\"FOO\\":\\"old-form\\"}"},"local_settings":{"deny":[]}}\n' >"$s42"
+printf '{"theme": "light", "env": {"FOO": "old-form"}}\n' >"$user"
+change "a snapshot taken before the digests is compared as its digest, so a theme change passes" s42 user_settings allow
+printf '{"theme": "light", "env": {"FOO": "new-form"}}\n' >"$user"
+change "a snapshot taken before the digests still tells a changed env value" s42 user_settings G16
+
 # a checkout whose .git is a link to git's folder elsewhere: the snapshot
 # is written in the folder the link names, and read back
 mkdir -p "$work/store"

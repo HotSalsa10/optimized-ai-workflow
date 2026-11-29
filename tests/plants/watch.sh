@@ -65,6 +65,13 @@ plant "a name with a path let through" "a skill named as a path is refused" watc
 plant "Task not judged" "the same agent through Task is refused" guard.pl 'if ($tool =~ /\A(?:Skill|Agent|Task)\z/) {
     require' 'if ($tool =~ /\A(?:Skill|Agent)\z/) {
     require'
+# (step 9's repair, F19 of its review) the snapshot's digests
+plant "the snapshot holds the settings' values" "the snapshot holds no settings value, only digests" watch.pl \
+  "  return \$t if \$PLAIN{\$k} || !defined \$t || \$t =~ /\\Asha256:/;" '  return $t;'
+plant "disableAllHooks kept as a digest" "the snapshot holds no settings value, only digests, but disableAllHooks as it is" watch.pl \
+  'our %PLAIN = map { $_ => 1 } qw(disableAllHooks disableSkillShellExecution);' 'our %PLAIN = ();'
+plant "a snapshot taken before the digests compared as text" "a snapshot taken before the digests is compared as its digest" watch.pl \
+  "(digest(\$k, \$snap->{\$k}) // '')" "(\$snap->{\$k} // '')"
 
 echo "plants: settings changes and skill hooks: $tests_pass passed, $tests_fail failed, $tests_skip skipped"
 [ "$tests_fail" -eq 0 ]

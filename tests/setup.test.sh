@@ -190,7 +190,7 @@ my $block_conf = sub {
 my $all_conf = sub { my ($v) = Conf::read_text($_[0] // '', 'conf'); $v };
 my @fixed = ('Every change gets: checks, an independent review, a security check.', 'Takes effect: files now; the profile from your next session.',
   'CI: .github/workflows/method-checks.yml runs these checks on GitHub on every push.',
-  "CI's exit 3 means nothing failed, but a check that applies there was SKIPPED or no row of checks/*.tsv runs there: install what the row needs in the workflow's set-up place, or turn on a row that runs in CI.");
+  "CI's exit 3 means nothing failed, but a check that applies there was SKIPPED or no row of checks/*.tsv runs there: install what the row needs in the workflow's set-up place, turn on a row that runs in CI, or set PRODUCT_PATHS in .claude/method.conf.");
 my %next = (best => 'balanced', balanced => 'budget', budget => 'best');
 my %other = (claude => 'owner', owner => 'claude', short => 'full', full => 'short', small => 'larger', larger => 'small', standard => 'strict', strict => 'standard');
 my @touch = qw(money personal outside);

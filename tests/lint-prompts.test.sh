@@ -358,13 +358,27 @@ missing() {
 n="cloud: method-start reads the open pull requests with a GET, and the merged ones with a GET where gh refuses"
 # shellcheck disable=SC2016 # backquotes as the skill writes them
 if wanted "$n"; then
-  miss=$(missing "$start" "gh api 'repos/{owner}/{repo}/pulls?state=open'" "gh api 'repos/{owner}/{repo}/pulls?state=closed&head={owner}:<branch>'" 'GitHub GraphQL is not available')
+  miss=$(missing "$start" "gh api 'repos/{owner}/{repo}/pulls?state=open'" "gh api 'repos/{owner}/{repo}/pulls?state=closed&head={owner}%3A<branch>'" '.head.ref == "<branch>"' 'GitHub GraphQL is not available')
   if [ -z "$miss" ] && ! grep -q -F '4. `gh pr list`: the open pull requests' "$start"; then pass "$n"; else fail "$n" "missing: $miss"; fi
 fi
 n="cloud: method-finish's pull request falls back to the session's create_pull_request, then the owner's clicks, never a link it made up"
 # shellcheck disable=SC2016 # backquotes as the skill writes them
 if wanted "$n"; then
-  miss=$(missing "$finish" "gh api 'repos/{owner}/{repo}/pulls?state=open&head={owner}:<branch>'" '`create_pull_request` with head <branch>' 'give the owner the clicks' '`.method/local/pr-body.md`' 'never a link you made up')
+  miss=$(missing "$finish" "gh api 'repos/{owner}/{repo}/pulls?state=open&head={owner}%3A<branch>'" 'select(.head.ref == "<branch>")' '`create_pull_request` with head <branch>' 'give the owner the clicks' '`.method/local/pr-body.md`' 'never a link you made up')
+  if [ -z "$miss" ]; then pass "$n"; else fail "$n" "missing: $miss"; fi
+fi
+# (step 9's review, F2) gh reads ":owner", ":repo" and ":branch" as its
+# own placeholders, so a head filter written with a bare colon loses it
+# for a branch whose name starts with one, and GitHub lists every pull
+# request; F4 and F5: the stop gives the whole merge message, squash, and
+# nothing below the verdict line
+n="cloud: neither skill writes the head filter's colon bare"
+if wanted "$n"; then
+  if grep -n -F 'head={owner}:' "$start" "$finish"; then fail "$n" "a bare colon is above"; else pass "$n"; fi
+fi
+n="cloud: method-finish's stop gives the whole merge message, squash, and nothing below the verdict line"
+if wanted "$n"; then
+  miss=$(missing "$finish" 'the merge message written out whole' '"Squash and merge"' 'leave nothing below the Review-Verdict line' 'any footer a GitHub tool added')
   if [ -z "$miss" ]; then pass "$n"; else fail "$n" "missing: $miss"; fi
 fi
 n="cloud: both skills say never to follow the refusal's advice to write with gh api -f"
