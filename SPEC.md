@@ -47,7 +47,7 @@ R7. Hooks. At most three hook scripts. Each one documents what it prevents, what
 R8. Evidence a non-programmer can use. Reports start with status and the next step, say what the checks would miss, and copy every number from a log.
 - The report check lists any number that appears in no log.
 
-R9. Proof of the machinery. CI plants the defect each guard exists to catch and sees it go red for the stated reason. The installer and sync are run twice. Linux runs on every change; Windows (Git Bash) and macOS run before each release and on demand. Line endings are pinned.
+R9. Proof of the machinery. CI plants the defect each guard exists to catch and sees it go red for the stated reason. The installer and sync are run twice. Linux runs on every change; Windows (Git Bash) and macOS run before each release and on demand. Line endings are pinned. For Release 1, Windows and macOS are not run (DECISIONS A27; docs/plans/step9.md S12): README says the method is not yet supported on a Mac or a Windows computer.
 - CI is green and the plant suite passes on all three systems at each release.
 
 R10. Reviewer test. The reviewer agent is run on changes with planted bugs, clean changes, changes touching old bugs and changes that depend on an unstated business rule. The report gives catches, false alarms and verdict correctness. (Release 2.)
@@ -65,6 +65,11 @@ R14. Incident rules preserved. Every rule from the owner's original method and f
 
 R15. Writing for people. Reports and docs follow the writing rules in the owner's profile. Commit messages and code comments are exempt.
 
+R16. Measured against plain use (Release 2). The method is compared, on realistic tasks, with plain Claude Code and with plain Claude Code given one careful-work paragraph, under a rule fixed before any run; the result decides whether the method is kept as it is or simplified before the owner's projects move to it (Track 3). The owner's choice of 27 November 2026, "Finish v1, then test" (DECISIONS A83 (11); docs/plans/release2-compare.md).
+- The pre-registration commit predates every counted run.
+- The verdict is printed by a committed script from a committed grade sheet.
+- The report states what the size cannot show.
+
 ## Supported versions
 
 | Thing | Version | Why |
@@ -81,5 +86,4 @@ R15. Writing for people. Reports and docs follow the writing rules in the owner'
 - Company-specific features such as single sign-on or organisation policy.
 - Distribution as a plugin only (cloud sessions don't install repo plugins).
 - A scheduled research watcher.
-- A head-to-head benchmark against stock Claude Code.
 - Cheaper models or efforts by default.

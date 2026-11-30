@@ -211,14 +211,16 @@ done
 # a snapshot printed as characters wrote as one Latin-1 byte, not UTF-8)
 # is written as ASCII JSON and read back: with the snapshot read, a theme
 # change passes; a snapshot that cannot be read would leave the stricter
-# judging, which refuses a file that holds env.
-printf '{"theme": "dark", "env": {"FOO": "caf\303\251"}}\n' >"$user"
+# judging, which refuses a file that holds env. (Since step 9's review the
+# snapshot keeps a digest of env, so the non-ASCII value it holds as text
+# is a deny entry's, which it keeps as it is.)
+printf '{"theme": "dark", "env": {"FOO": "caf\303\251"}, "permissions": {"deny": ["Bash(echo caf\303\251)"]}}\n' >"$user"
 start s30 startup
 s30=$(snap s30)
-printf '{"theme": "light", "env": {"FOO": "caf\303\251"}}\n' >"$user"
+printf '{"theme": "light", "env": {"FOO": "caf\303\251"}, "permissions": {"deny": ["Bash(echo caf\303\251)"]}}\n' >"$user"
 change "a non-ASCII settings value round-trips through the snapshot, so a theme change beside it passes" s30 user_settings allow
 if [ -f "$s30" ] && ! LC_ALL=C grep -q '[^ -~]' "$s30"; then pass "the snapshot is written as ASCII JSON"; else fail "the snapshot is written as ASCII JSON" "$(od -c "$s30" 2>&1 | head -3)"; fi
-printf '{"theme": "dark", "env": {"FOO": "cafe"}}\n' >"$user"
+printf '{"theme": "dark", "env": {"FOO": "cafe"}, "permissions": {"deny": ["Bash(echo caf\303\251)"]}}\n' >"$user"
 change "a change to a non-ASCII env value is still refused" s30 user_settings G16
 # 25 older snapshots planted, each with its own time, beside a temporary
 # file and a name that is not a snapshot's: a new session's snapshot keeps
@@ -237,6 +239,54 @@ fi
 PROJ="$proj" perl -e 'my $t = time + 3600; for my $i (100 .. 121) { my $p = sprintf "%s/.git/method-settings-%016x.json", $ENV{PROJ}, $i; open my $o, ">", $p or die; print $o "{}"; close $o; utime $t, $t, $p or die }'
 start s32 startup
 if [ -f "$(snap s32)" ]; then pass "a new session's snapshot is kept even when 20 others carry later times"; else fail "a new session's snapshot is kept even when 20 others carry later times" "it was pruned at once"; fi
+# (step 9's repair, F19 of its review) the snapshot holds a digest of each
+# watched key but disableAllHooks and disableSkillShellExecution, never a
+# setting's value: an env value, a helper's command or a hook's command
+# can be a secret, and the snapshot stays in git's folder for 20 sessions;
+# a change is still told by its digest, and a snapshot taken before the
+# digests, which holds the text, is compared as its digest
+printf '{"theme": "dark", "env": {"API_TOKEN": "tok-in-user-41"}, "apiKeyHelper": "echo helper-in-user-41", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo hook-in-user-41"}]}]}, "enabledPlugins": {"plug-in-user-41@m": true}, "disableAllHooks": false}\n' >"$user"
+printf '{"env": {"LOCAL_KEY": "key-in-local-41"}, "statusLine": {"type": "command", "command": "echo status-in-local-41"}}\n' >"$local_s"
+start s41 startup
+s41=$(snap s41)
+if [ -f "$s41" ] && ! grep -q 'in-user-41\|in-local-41' "$s41" && grep -q '"disableAllHooks":"false"' "$s41"; then
+  pass "the snapshot holds no settings value, only digests, but disableAllHooks as it is"
+else
+  fail "the snapshot holds no settings value, only digests, but disableAllHooks as it is" "$(cat "$s41" 2>&1)"
+fi
+printf '{"theme": "light", "env": {"API_TOKEN": "tok-in-user-41"}, "apiKeyHelper": "echo helper-in-user-41", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo hook-in-user-41"}]}]}, "enabledPlugins": {"plug-in-user-41@m": true}, "disableAllHooks": false}\n' >"$user"
+change "with digests in the snapshot, a theme change beside env, a helper and hooks passes" s41 user_settings allow
+printf '{"theme": "light", "env": {"API_TOKEN": "tok-in-user-42"}, "apiKeyHelper": "echo helper-in-user-41", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo hook-in-user-41"}]}]}, "enabledPlugins": {"plug-in-user-41@m": true}, "disableAllHooks": false}\n' >"$user"
+change "with digests in the snapshot, a changed env value is refused" s41 user_settings G16
+printf '{"env": {"LOCAL_KEY": "key-in-local-41"}, "statusLine": {"type": "command", "command": "echo status-in-local-42"}}\n' >"$local_s"
+change "with digests in the snapshot, a changed statusLine command is refused" s41 local_settings G16
+# a snapshot in the form taken before the digests
+printf '{"theme": "dark", "env": {"FOO": "old-form"}}\n' >"$user"
+printf '{"theme": "light"}\n' >"$local_s"
+s42=$(snap s42)
+printf '{"user_settings":{"deny":[],"env":"{\\"FOO\\":\\"old-form\\"}"},"local_settings":{"deny":[]}}\n' >"$s42"
+printf '{"theme": "light", "env": {"FOO": "old-form"}}\n' >"$user"
+change "a snapshot taken before the digests is compared as its digest, so a theme change passes" s42 user_settings allow
+printf '{"theme": "light", "env": {"FOO": "new-form"}}\n' >"$user"
+change "a snapshot taken before the digests still tells a changed env value" s42 user_settings G16
+# (the fresh check of the repair, N8) the next session's start writes that
+# snapshot again with digests, its time kept: its text is gone, and it
+# judges as before
+# (its time set two hours ahead, so the pruning keeps it and a new time
+# would show)
+perl -e 'my $t = time + 7200; utime $t, $t, $ARGV[0] or die' "$s42"
+m42=$(perl -e 'print +(stat $ARGV[0])[9]' "$s42")
+start s43 startup
+if [ -f "$s42" ] && ! grep -q 'old-form' "$s42" && grep -q '"env":"sha256:' "$s42" && [ "$(perl -e 'print +(stat $ARGV[0])[9]' "$s42")" = "$m42" ]; then
+  pass "a later session's start writes a snapshot taken before the digests again, with digests and its time"
+else
+  fail "a later session's start writes a snapshot taken before the digests again, with digests and its time" "$(cat "$s42" 2>&1; ls -l "$s42" 2>&1)"
+fi
+printf '{"theme": "dark", "env": {"FOO": "old-form"}}\n' >"$user"
+change "a snapshot written again with digests still lets a theme change pass" s42 user_settings allow
+printf '{"theme": "dark", "env": {"FOO": "new-form"}}\n' >"$user"
+change "a snapshot written again with digests still tells a changed env value" s42 user_settings G16
+
 # a checkout whose .git is a link to git's folder elsewhere: the snapshot
 # is written in the folder the link names, and read back
 mkdir -p "$work/store"

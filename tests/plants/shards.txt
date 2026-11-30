@@ -23,7 +23,12 @@
 # uninstall.sh, session-audit.sh and wrappers.sh, they were timed again the
 # same way: part 6 holds syntax-checks.sh and session-status.sh, and part 3
 # protect.sh with session-audit.sh, uninstall.sh and settings.sh, moved
-# from parts 2, 4 and 5.
+# from parts 2, 4 and 5. Step 9.3 added ci-template.sh, timed whole as a user
+# who is not root (52 s), in part 6. On 30 November 2026, after step 9's
+# repair and its fresh check's fixes (on b9d2c97), the six plant files they
+# grew were timed whole as a user who is not root, three side by side:
+# protect.sh had grown to 1,007 s, so session-audit.sh went to part 2 and
+# settings.sh to part 4.
 0 dev-checks.sh 758
 0 self-install.sh 269
 0 ci-config.sh 40
@@ -31,18 +36,18 @@
 0 harness.sh 0
 1 done-check.sh 1058
 1 test-helpers.sh 44
-1 templates.sh 18
+1 templates.sh 36
 2 guard.sh 423
 2 setup.sh 628
-3 protect.sh 751
-3 session-audit.sh 123
+2 session-audit.sh 123
+3 protect.sh 1007
 3 uninstall.sh 134
-3 settings.sh 148
 4 outside.sh 327
 4 status.sh 295
 4 gate-receipt.sh 275
-4 log.sh 195
-5 watch.sh 169
+4 log.sh 181
+4 settings.sh 148
+5 watch.sh 225
 5 git-shapes.sh 152
 5 report-check.sh 113
 5 review-packet.sh 108
@@ -50,8 +55,9 @@
 5 method-files.sh 88
 5 verdicts.sh 61
 5 budget.sh 56
-5 lint-prompts.sh 55
+5 lint-prompts.sh 77
 5 wrappers.sh 30
 5 examples.sh 72
 6 session-status.sh 544
 6 syntax-checks.sh 477
+6 ci-template.sh 94

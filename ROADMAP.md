@@ -17,25 +17,25 @@ Steps, each reviewed in a fresh context and committed with a verdict trailer:
 6. Method rules, agents (the five checking agents and the architect) and skills (`/method-start`, `/method-plan`, `/method-design`), with checks on their text and size (docs/plans/step6.md; setup moved to step 7, DECISIONS A73, where it became `/method-setup`).
 6b. A computed "Ready to merge": done-check reads the gates' receipts and the task's plan, a report check, and `/method-finish`, split from step 6 (docs/plans/step6.md S1).
 7. Project templates, setup, sync, the pack format and a way to make a project's own pack (no ready-made field packs, DECISIONS A77), three example projects of different kinds (docs/plans/step7.md, DECISIONS A78). Built in 7.0 to 7.8, with no 7b; merged (pull request #5), and released as the first tag, v0.7.0.
-8. First, this repo's own hooks from the first release tag (DECISIONS A47, its timing moved by A78 (16)), with `claudeMdExcludes` for `method/.claude/rules`; then the installer and uninstall, the user-level audit (personal skills named `method-*`, advisorModel) and wrappers that refuse a bare command name (docs/plans/step8.md, DECISIONS A82). Built in 8.0 to 8.4; waiting for its review, CI and the owner's merge, then the tag v0.8.0.
-9. First, this repo's move to v0.8.0, in a session where its hooks are off (docs/plans/step8.md S5); then project CI templates, a live test in a fresh cloud session, README v1.
+8. First, this repo's own hooks from the first release tag (DECISIONS A47, its timing moved by A78 (16)), with `claudeMdExcludes` for `method/.claude/rules`; then the installer and uninstall, the user-level audit (personal skills named `method-*`, advisorModel) and wrappers that refuse a bare command name (docs/plans/step8.md, DECISIONS A82). Built in 8.0 to 8.5; merged (pull request #6), and released as v0.8.0.
+9. First, this repo's move to v0.8.0, in a session where its hooks are off (docs/plans/step8.md S5); then project CI templates, a live test in a fresh cloud session, README v1 (docs/plans/step9.md, DECISIONS A83). Built in 9.0 to 9.5, and its live test passed; its review and repair loop are done, and the update run on v0.9.0-rc.2 passed live; the owner's merge and the tag v1.0.0 close it.
 
-Exit: a new example project set up with `/method-setup` in a fresh cloud session passes the live acceptance list.
-Blocker: none; Claude does the work.
+Exit: a new example project set up with `/method-setup` in a fresh cloud session passes the live acceptance list. Met on 29 November 2026: all twelve items passed in two fresh cloud sessions on the pre-release v0.9.0-rc.1 (TESTS.md, Live acceptance).
+Blocker: the owner's merge of step 9, then the tag `v1.0.0` on the merge commit (docs/plans/step9.md, section 7).
 
 ## Track 2: Release 2, proof and hardening
 
-The outgoing-secret check (G15, moved from step 5.10, A66); reviewer test (planted bugs, clean changes, old bugs, business-rule questions); the merge check run from the main branch so a change cannot grade itself; mutation testing in CI; GitHub branch rules; Deep review checked against the incident set; an end-to-end smoke test; an exact way to find a mutant in a file edited after a cut-off run (RISKS #15).
+First, the comparison with plain Claude Code (SPEC R16; docs/plans/release2-compare.md), run automatically with the owner's API key under a rule fixed before any run, before the hardening it would steer (the owner's choice, DECISIONS A83 (11)). Then the outgoing-secret check (G15, moved from step 5.10, A66); reviewer test (planted bugs, clean changes, old bugs, business-rule questions); the merge check run from the main branch so a change cannot grade itself; mutation testing in CI; GitHub branch rules; Deep review checked against the incident set; an end-to-end smoke test; an exact way to find a mutant in a file edited after a cut-off run (RISKS #15); a project's CI comparing its method files with the published tag, and done-check reading CI's result (DECISIONS A83 (5), RISKS #2); the pre-existing findings step 9's review left (TASKS 9.6: G3 naming the word that failed, F21; the cited run-checks log kept for report-check, F22; logs ordered by a sequence that does not wrap, F23; `git -C` paths resolved in its folder, F24), and the update run's (TESTS.md, known limits: pathspec variables, `--pathspec-from-file` and a start point that is both a tag and a branch in G6; why.md's G6 row); a live check that a cloud session commits in the owner's name with README's four variables.
 
 Exit: the reviewer test report exists and every Release 2 guard has its planted failure in CI.
-Blocker: an API key from the owner's Max plan credits, scoped to the test runs ([CREDENTIAL], owner).
+Blocker: a key from a Console workspace paid from API credits, with a spend limit, scoped to the test runs ([CREDENTIAL], owner; docs/plans/release2-compare.md).
 
 ## Track 3: Release 3, moving the owner's projects over
 
 Migration prompt; `/method-setup` for the owner; one ERPNext project first, then the second; their field rules become those projects' own packs (A77); every rule from the old AGENTS.md mapped, none dropped silently.
 
 Exit: both projects run on the method with 0 rules dropped without a recorded decision.
-Before the import: the secret scan's known credential misses are closed and a second scanner runs (TESTS.md Known limits).
+Before the import: the secret scan's known credential misses are closed and a second scanner runs (TESTS.md Known limits), and the comparison's verdict (SPEC R16) has decided whether the method is kept as it is or simplified.
 Blocker: cleaned copies of the owner's status.sh, review packet, verdict file, prompts, agent files and settings ([CREDENTIAL]-free, owner).
 
 ## Track 4: later

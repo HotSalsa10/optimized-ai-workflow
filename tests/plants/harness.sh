@@ -28,6 +28,17 @@ fi
 root=$(repo_root)
 HARNESS="$root/tests/harness"
 H_CLIENT=$client
+# From 2.1.332 the client loads no CLAUDE.md or rules file under
+# /tmp/claude-UID (step 8.0c), so the case folders must not sit there: a
+# TMPDIR inside it, as a Claude Code session can set, is moved to /tmp
+tmp_real=$(cd -P "${TMPDIR:-/tmp}" 2>/dev/null && pwd -P)
+claude_tmp=$(cd -P /tmp 2>/dev/null && pwd -P)/claude-$(id -u)
+case "$tmp_real/" in
+  "$claude_tmp"/*)
+    TMPDIR=/tmp
+    export TMPDIR
+    ;;
+esac
 H_WORK=$(new_sandbox_dir) || abort_sandbox
 # shellcheck source=tests/harness/lib.sh
 . "$HARNESS/lib.sh"
@@ -801,6 +812,23 @@ if ! grep -q -F 'CLAUDECODE' "$s"; then
   fail "setup-f2: the plant did not apply, so the check result would mean nothing"
 else
   f2_plant "bytes|setup-write's last line, setup: WROTE, did not reach main|setup-write.sh writing nothing inside a session"
+fi
+h_stop
+drop_sandbox "$sb" || true
+
+# 23. step 9.4's pull request from a cloud session (h_pr_cloud): with
+# create_pull_request taken off the method's MCP list, the guard refuses
+# the session's GitHub tool, and the case goes red for that reason
+sb=$(make_sandbox) || abort_sandbox
+perl -ni -e 'print unless /^create_pull_request /' "$sb/method/.claude/hooks/method/mcp-tools.txt"
+if grep -q '^create_pull_request ' "$sb/method/.claude/hooks/method/mcp-tools.txt"; then
+  fail "pr-cloud (create_pull_request off the MCP list): the plant did not apply, so the check result would mean nothing"
+else
+  h_pr_cloud "$sb"
+  case "$H_PR" in
+    *"create_pull_request on the task branch was not made"*) pass "pr-cloud: with create_pull_request off the MCP list, the case goes red ($H_PR)" ;;
+    *) fail "pr-cloud: with create_pull_request off the MCP list, the case went red for another reason, or stayed green" "${H_PR:-green}" ;;
+  esac
 fi
 h_stop
 drop_sandbox "$sb" || true

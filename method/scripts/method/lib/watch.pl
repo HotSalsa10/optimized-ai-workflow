@@ -15,9 +15,10 @@
 #     (statusLine, apiKeyHelper and the like), a permissions.deny entry removed,
 #     or disableSkillShellExecution turned off, compared with the snapshot
 #     session-status took when the session started (in git's folder, which
-#     G6 protects); with no snapshot, a file that holds any of those (or
-#     disableAllHooks or disableSkillShellExecution in their weakening
-#     value) is refused;
+#     G6 protects; it keeps a digest of each setting, not its value, but
+#     the two switches and the deny list); with no snapshot, a file that
+#     holds any of those (or disableAllHooks or disableSkillShellExecution
+#     in their weakening value) is refused;
 #   - a settings file it cannot read.
 # Claude Code shows nobody a refused change, so the refusal is logged and
 # the next call the guard lets through brings a one-time message.
@@ -33,7 +34,8 @@
 #   Watch::snapshot(IN, PROJECT): at SessionStart, writes the snapshot when
 #     the session starts (source startup, or resume with none yet); never at
 #     clear, compact or fork, so a change refused mid-session never becomes
-#     the baseline.
+#     the baseline. It writes the snapshots kept from before the digests
+#     again, with digests.
 #   Watch::judge_change(IN, PROJECT) () or ('G16', TEXT).
 #   Watch::note_refused(PROJECT), Watch::take_note(PROJECT) TEXT or undef:
 #     the one-time message.
@@ -89,13 +91,24 @@ sub read_settings {
 my $CANON = JSON::PP->new->canonical->allow_nonref->allow_blessed->convert_blessed;
 sub canon { my ($v) = @_; return $CANON->encode($v) }
 
-# the keys G16 watches in settings DATA: each as canonical JSON text, and
-# deny as the sorted list of its plain entries
+# the keys G16 watches in settings DATA: disableAllHooks and
+# disableSkillShellExecution as canonical JSON text, which judge_change
+# reads; every other key as a digest of that text, so the snapshot in
+# git's folder holds no setting's value (an env value or a helper's
+# command can be a secret, and the snapshot outlives a key's rotation);
+# and deny as the sorted list of its plain entries
+our %PLAIN = map { $_ => 1 } qw(disableAllHooks disableSkillShellExecution);
+sub digest {
+  my ($k, $t) = @_;
+  return $t if $PLAIN{$k} || !defined $t || $t =~ /\Asha256:/;
+  require Digest::SHA;
+  return 'sha256:' . Digest::SHA::sha256_hex(bytes($t));
+}
 sub watched {
   my ($s) = @_;
   my %w = (deny => []);
   return \%w unless ref $s eq 'HASH';
-  for my $k (@KEYS) { $w{$k} = canon($s->{$k}) if exists $s->{$k} }
+  for my $k (@KEYS) { $w{$k} = digest($k, canon($s->{$k})) if exists $s->{$k} }
   my $d = ref $s->{permissions} eq 'HASH' ? $s->{permissions}{deny} : undef;
   $w{deny} = [sort grep { defined && !ref } @$d] if ref $d eq 'ARRAY';
   return \%w;
@@ -159,7 +172,40 @@ sub snapshot {
   my ($dir, $name) = (dirname($path), basename($path));
   eval { Log::write_whole($dir, $name, Json::encode(\%snap), 0600) } or return;
   eval { Log::keep_newest($dir, 'method-settings-', '.json', $KEEP, $name) };
+  eval { redigest($dir, $name) };
   return 1;
+}
+
+# redigest DIR NAME: each other snapshot in DIR written before the digests,
+# which holds settings' values as text, is written again with their
+# digests, its time kept so the pruning order holds; judge_change reads it
+# as before, as it compares a value by its digest
+sub redigest {
+  my ($dir, $name) = @_;
+  opendir my $dh, $dir or return;
+  my @old = grep { /\Amethod-settings-[0-9a-f]{16}\.json\z/ && $_ ne $name } readdir $dh;
+  closedir $dh;
+  for my $o (@old) {
+    my $p = File::Spec->catfile($dir, $o);
+    next if -l $p;
+    my ($text) = small_file($p);
+    next unless defined $text;
+    my ($s) = Json::decode($text, 'plain');
+    next unless ref $s eq 'HASH';
+    my $changed = 0;
+    for my $src (grep { ref $_ eq 'HASH' } map { $s->{$_} } qw(local_settings user_settings)) {
+      for my $k (grep { !$PLAIN{$_} && $_ ne 'deny' && $_ ne 'unreadable' } keys %$src) {
+        my $v = $src->{$k};
+        next if !defined $v || ref $v || $v =~ /\Asha256:/;
+        $src->{$k} = digest($k, $v);
+        $changed = 1;
+      }
+    }
+    next unless $changed;
+    my @st = stat $p;
+    eval { Log::write_whole($dir, $o, Json::encode($s), 0600) } or next;
+    utime $st[8], $st[9], $p if @st;
+  }
 }
 
 sub glob_quote { my ($s) = @_; $s =~ s/([\\*?\[\]{}~])/\\$1/g; return $s }
@@ -187,8 +233,10 @@ sub judge_change {
   }
   my @why;
   if ($snap && !$snap->{unreadable}) {
+    # (a snapshot taken before the digests holds the text itself: compared
+    # as its digest)
     for my $k (qw(env hooks disableAllHooks enabledPlugins), @RUNS) {
-      push @why, $k if ($now->{$k} // '') ne ($snap->{$k} // '');
+      push @why, $k if ($now->{$k} // '') ne (digest($k, $snap->{$k}) // '');
     }
     my %has = map { $_ => 1 } @{ $now->{deny} };
     push @why, 'a permissions.deny entry removed' if grep { !$has{$_} } @{ ref $snap->{deny} eq 'ARRAY' ? $snap->{deny} : [] };
