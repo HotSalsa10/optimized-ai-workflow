@@ -51,7 +51,7 @@ AGENTS.md and A82 (4) are amended (10.0) to name the runner as the one committed
 
 **S14. Review.** One review and one repair loop (A66) for step 10's build (10.1 to 10.4), with the kit reviewed only through the validator's output and the plant results, never its plain text. Commit A (10b.0) is reviewed while the arms are hidden. The reveal and the report (10b.2) are reviewed too.
 
-**S15. The owner's decisions.** Before the build: the five task kinds (section 6, Q1) and that C's paragraph stands (Q2). Before the trial: that the subscription's terms allow this automated use (Q3). After the trial: the size and the share of the allowance (Q4). At the end: what the verdict means for the method (the note's outcomes).
+**S15. The owner's decisions.** Settled on 30 November: the five task kinds stand (Q1) and C's paragraph stands as frozen (Q2), both as Claude recommended, the owner's words "idk... whats best?"; the sign-in is route A (Q3): the owner asks Anthropic whether about 45 scripted runs on the subscription are allowed, and the build of everything that does not depend on the answer (10.0 to 10.2, 10.4, and 10.3 but its sign-in) goes on meanwhile; if the answer is no, or does not come, the owner chooses again between an API key and stopping. The owner recalls a public reply by someone at Anthropic that small use for improving a personal project is fine; it is not the terms, and the plan does not rest on it. After the trial: the size and the share of the allowance (Q4). At the end: what the verdict means for the method (the note's outcomes).
 
 ## 3. Increments
 
