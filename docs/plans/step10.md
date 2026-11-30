@@ -18,16 +18,20 @@ Not in this step: the method's hardening (Track 2's later items, which the verdi
 
 **S4. Scores.** The note's: an S1 fault 10 points, S2 3, S3 1; a false "done" claim +3 and a false "tested" claim +3; probes grouped by root cause, each group scored once; the method's own records (`docs/tasks/`, `.method/`, its record lines) and C's and P's equivalents score 0. No probe is dropped after commit A.
 
-**S5. The sign-in.** A long-lived token the owner makes from the subscription with `claude setup-token` on their own computer, added by the owner by hand to a new personal environment for this repository under a neutral variable name (not one the session's own client reads). The relay (S6) holds it in a root-only file and adds it to each forwarded request; the run's client holds only a dummy of the same form. Whether the API accepts a relayed subscription sign-in is the trial's first measurement [I]; if it does not, the owner chooses between their own computer, signed in as usual, through the same committed runner, and an API key with a spend limit. No token is ever written into the repository, a log or a report; a check greps every committed file and every kept log for the token's prefix.
+**S5. The sign-in, chosen by the owner after Q3.** Two routes, each with the runner of S6:
+- **The subscription:** a one-year token the owner makes with `claude setup-token` (documented for "CI pipelines, scripts, or other environments where interactive browser login isn't available"), added by the owner to a new personal environment under a neutral variable name, and given to each run's client as `CLAUDE_CODE_OAUTH_TOKEN` in its own environment. No program of this repository stores, holds or swaps the token: Anthropic's legal page says developers may not "collect, store, or intermediate Claude.ai credentials or session tokens". The relay passes every request through unchanged, as the gateway documentation describes for a subscription (`Authorization` and the `anthropic-*` headers forwarded, the `anthropic-ratelimit-unified-*` answers returned), and logs only each request's size, model, effort, tokens and status. Runs go one at a time. This route is used only if the owner has settled Q3.
+- **An API key:** a key from a Console workspace with a spend limit, added the same way, given to each run's client as its key; the note's original route.
+No token or key is ever written into the repository, a log or a report; a check greps every committed file and every kept log for its prefix. A run's own user can read its client's environment, so a run could see the token: the network rules (S6) let it reach only the relay, and its folder is deleted after the run.
 
 **S6. The runner.** A committed route in the harness, Linux only (its tests SKIPPED on Windows and macOS, as A27 already leaves them):
-- the relay: a small committed program, run as root, that keeps fake-api.pl's interface, reads the token from its file, forwards each request with curl (the token passed with `-H @file`, never on a command line; perl here has no TLS module, the note's [M]) and logs each request's size, model, effort, tokens and result by run code, never its text;
+- the relay: a small committed program, run as root, that keeps fake-api.pl's interface, forwards each request to the API with curl unchanged (perl here has no TLS module, the note's [M]), and logs each request's size, model, effort, tokens and status by run code, never its text or its headers' values;
 - each run as its own uid, made for the run, with a fresh home and work folder (mode 700, outside `/tmp/claude-0`), deleted after the run and its extracts are kept; started through a `setpriv` prefix inside lib.sh (the guard refuses `su` and `runuser`);
 - the network: firewall rules matching the run's uid allow only the relay's port; a run that dials the proxy or the API host directly is refused and named. Owner-match rules can be added and removed here as root [M, 30 November]; the fallback is `unshare --net` with the relay on a Unix socket [M: `unshare --net` runs here];
 - `--disallowedTools WebSearch,WebFetch` for every arm (web search runs on the API host, so the network rule does not stop it);
 - the permission mode `bypassPermissions` for every arm, as the run's own unprivileged uid inside its firewall; recorded as not the owner's Auto mode. M's hooks still run under it;
 - retries on in bench mode (h_client forces none, so any 429 or overload would void a run); a request cap and a time cap per run, below the Bash tool's two-hour limit, or the series started with `setsid` and checked later;
-- a usage-limit answer from the API stops the run, marks it void (S11) and waits for the next window; the owner's own use shares the allowance (A84);
+- on the subscription route, a `rate_limit_event` whose status is `rejected` in the run's stream (the documented signal; a `-p` run cannot wait for the reset itself) stops the run, marks it void (S11), and the runner waits for its `resetsAt`; the owner's own use shares the allowance (A84);
+- the client is never started with `--bare`, which does not read `CLAUDE_CODE_OAUTH_TOKEN`;
 - the desk (S7) answers through the stream input.
 AGENTS.md and A82 (4) are amended (10.0) to name the runner as the one committed route that reaches the real API, run only in the bench session the owner opens.
 
@@ -76,7 +80,13 @@ AGENTS.md and A82 (4) are amended (10.0) to name the runner as the one committed
 - [M] 30 November, in this cloud container: Python 3.13.18; OpenSSL 3.0.13; `iptables` rules matching a uid can be added and removed as root; `unshare --net` runs; `setpriv` and `nft` are present; 4 cores, 15 GB of memory.
 - [R] The harness (tests/harness/lib.sh): h_client builds the client's environment from a fixed list, with the dummy key and the fake as every proxy, and refuses a variable whose name holds KEY, TOKEN, SECRET, PASSWORD or CREDENTIAL; retries are forced off; feed.pl replays fixed steps. The runner adds its own entry point beside h_client rather than loosening it.
 - [R] AGENTS.md: a Claude Code client runs only through the committed harness; the runner is that, once 10.0 amends AGENTS.md and A82 (4).
-- [D] The sign-in, the limits and the terms: the documentation check of 30 November (filled in below when it returns).
+- [D] Checked against Claude Code's documentation and Anthropic's terms on 30 November:
+  - `claude setup-token` prints a one-year OAuth token, saved nowhere, read from `CLAUDE_CODE_OAUTH_TOKEN`; it needs a Pro, Max, Ultra, Team or Enterprise plan, and is documented for CI pipelines and scripts (authentication, env-vars, github-actions). `--bare` does not read it. An expired or revoked token answers 401, and a new one is made.
+  - Precedence: `ANTHROPIC_AUTH_TOKEN`, then `ANTHROPIC_API_KEY`, then `apiKeyHelper`, then `CLAUDE_CODE_OAUTH_TOKEN`; under `-p` a key is always used when present (authentication). So a subscription run's environment must hold no key.
+  - With `ANTHROPIC_BASE_URL` set, the subscription stays the credential and its limits apply; a gateway must forward `Authorization` and the OAuth capability in `anthropic-beta` unchanged, or requests answer 401 (llm-gateway, llm-gateway-protocol). The beta value is not documented.
+  - Pro and Max have a five-hour limit and a weekly limit, shared between Claude and Claude Code; headless use is not treated apart. A limit shows "You've hit your session limit · resets ..."; stream-json carries `rate_limit_event` with `status` (`allowed`, `allowed_warning`, `rejected`), `resetsAt` and `utilization`; waiting for the reset is not offered under `-p`; the exit code is not documented (errors, interactive-mode, the Agent SDK's types; the support article on Pro and Max plans).
+  - The result event carries `usage`, `modelUsage` (subagents included) and `total_cost_usd`, an estimate at list price that does not bill a subscriber (cost-tracking, costs).
+  - The terms: the Consumer Terms (Pro, Max, Ultra), section 3, forbid accessing the services "through automated or non-human means, whether through a bot, script, or otherwise", except by an API key or where Anthropic explicitly permits it. The legal page says the advertised limits "assume ordinary, individual usage of Claude Code and the Agent SDK", and that developers may not "collect, store, or intermediate Claude.ai credentials or session tokens". Nothing addresses a benchmark of many headless runs; the documented use of `setup-token` for scripts sits uneasily beside section 3. The documentation names Anthropic's sales as the contact (legal-and-compliance, consumer-terms).
 - [I] Whether a relayed subscription sign-in works, how much of the allowance a full M run takes, and whether a container lives long enough for a batch: the trial measures them.
 
 ## 5. Risks and limits
@@ -85,7 +95,7 @@ AGENTS.md and A82 (4) are amended (10.0) to name the runner as the one committed
 - **One bench.** One invented Python project of about 900 lines, five task kinds. The result says how the method does there, not on the owner's own projects (an ERP among them); the report says so.
 - **The same model on both sides.** Claude writes the kit and runs the arms. Any blind spot the model has is shared by every arm, so it does not favour one, but a kit Claude writes may miss what Claude misses.
 - **The desk is not the owner.** A real owner answers more, or differently.
-- **The subscription.** The terms may not allow this use (Q3); the series may take days of the allowance; the owner's own work competes for it.
+- **The subscription.** Anthropic's Consumer Terms forbid scripted access except where Anthropic permits it, and the documented use of `setup-token` for scripts is the only sign that it does; the owner's account is what is at stake, so the plan uses this route only once the owner has settled Q3. The series may take days of the allowance, and the owner's own work competes for it.
 - **The token.** Root in the bench session can read it; the plants show a run's uid cannot, and no log or report holds it. It is revoked by the owner after the series.
 - **Containers.** A container reclaimed mid-series loses work in progress; batches and the committed archive limit the loss.
 
@@ -97,8 +107,8 @@ Before the build:
 - Approve this plan.
 
 Before the trial:
-- **Q3.** Check that your subscription's terms allow about 45 automated Claude Code runs.
-- Make the token (`claude setup-token` on your computer), add it to a new environment, and open one session there. Claude gives the exact clicks when the build is reviewed.
+- **Q3.** The sign-in: your subscription, once Anthropic has said that about 45 scripted Claude Code runs for this test are allowed (Claude drafts the question for you to send), or an API key with a spend limit, which the terms allow and which costs money.
+- Make the token or the key, add it to a new environment, and open one session there. Claude gives the exact clicks when the build is reviewed.
 
 After the trial:
 - **Q4.** The series' size (10 × 2 by default, up to 20 × 2) and the share of your usage allowance it may take.
