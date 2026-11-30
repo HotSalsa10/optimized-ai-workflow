@@ -21,11 +21,11 @@ Release 1 (`v1.0.0`) runs on Linux and in Claude Code cloud sessions (claude.ai/
 
 You need: the project's repository on GitHub, the Claude GitHub App given access to it and to this repository, and about an hour. Claude does the typing; you open the sessions, answer the questions and merge.
 
-1. **Open the install session.** On claude.ai/code, choose "New session". Click the repository name below the message box and choose the project's repository; click it again and choose this one too, so that both names show, the project's first. Pick the project's main branch, the model `claude-opus-5-5` and effort xhigh. A session with two repositories runs no repository's hooks, which is what an install needs: hooks cannot guard their own replacement.
+1. **Open the install session.** On claude.ai/code, choose "New session". Click the repository name below the message box and choose the project's repository; click it again and choose this one too, so that both names show, the project's first; check that both show before you send anything. Pick the project's main branch, the model `claude-opus-5-5` and effort xhigh. A session with two repositories runs no repository's hooks, which is what an install needs: hooks cannot guard their own replacement.
 2. **Ask for the install.** Send this as the first message, with the release and the project's repository filled in:
 
    ```text
-   Install the method <release> in <the project's repository>, from optimized-ai-workflow. This session has two repositories on purpose: no repository's hooks run here, which an install needs. Say so first. Its limits:
+   Install the method <release> in <the project's repository>, from optimized-ai-workflow. This session has two repositories on purpose: no repository's hooks run here, which an install needs. Say so first, and check it: if this session's first message has a METHOD-ACTIVE line, or this session does not hold both repositories, stop and report that before doing anything else. Its limits:
    - optimized-ai-workflow is only read: check it out at the tag <release>, read its files and run its sync from it; write, commit and push nothing there.
    - In the project, write only by the release's sync (a dry run first, then --write), by /method-setup, and by one commit of what they wrote, on a new branch, claude/method-install, pushed there.
    - Merge, tag and open nothing: the pull request comes from the review session.
@@ -38,6 +38,8 @@ You need: the project's repository on GitHub, the Claude GitHub App given access
 6. **Open the pull request.** Claude opens it with the GitHub tools the session has. When it cannot, it gives you the clicks (on GitHub, "Pull requests", "New pull request", the branch) and shows you the title and the whole text to paste.
 7. **Merge it.** Read Claude's report, then merge on GitHub with "Squash and merge"; in the repository's settings, allow only squash merging. Claude gives you the whole merge message: put its title in the first field and its text in the box below, in place of what GitHub fills in. The `Review-Verdict` line must be the message's last line, so delete everything below it, such as the "Co-authored-by" lines GitHub adds or a footer a GitHub tool added.
 
+**Commits in your name.** On your own computer, Claude's commits carry your own git name and email, and the method's settings leave out Claude's co-author line and its pull-request footer. A cloud session commits as Claude, which the cloud environment sets. To commit as yourself there, add four variables to the cloud environment's settings: `GIT_AUTHOR_NAME` and `GIT_COMMITTER_NAME` with your name, `GIT_AUTHOR_EMAIL` and `GIT_COMMITTER_EMAIL` with your GitHub no-reply address (GitHub's email settings show it), so your own email stays private. The guard allows these four. Not tried live yet: check the first commit's author.
+
 If the review session cannot start, you may merge the install without a review, once per project (your decision of 23 November 2026, RISKS #21). Its merge message's last line is then `Review-Verdict: not-required - first install of the method <release>`, and status names that commit.
 
 ## Update it
@@ -45,7 +47,7 @@ If the review session cannot start, you may merge the install without a review, 
 Tested offline only: the live test of Release 1 covers the install, not the update. An update runs like an install: open a session with both repositories as in step 1, where the project's hooks are off, and send this as the first message, with the new release and the project's repository filled in:
 
 ```text
-Update the method in <the project's repository> to <release>, from optimized-ai-workflow. This session has two repositories on purpose: no repository's hooks run here, which an update needs. Say so first. Its limits:
+Update the method in <the project's repository> to <release>, from optimized-ai-workflow. This session has two repositories on purpose: no repository's hooks run here, which an update needs. Say so first, and check it: if this session's first message has a METHOD-ACTIVE line, or this session does not hold both repositories, stop and report that before doing anything else. Its limits:
 - optimized-ai-workflow is only read: check it out at the tag <release>, read its files and run its sync from it; write, commit and push nothing there.
 - In the project, write only by the release's sync (a dry run first, then --write), by /method-setup, and by one commit of what they wrote, on a new branch, claude/method-update, pushed there.
 - Merge, tag and open nothing: the pull request comes from the review session.
@@ -60,7 +62,7 @@ In a session with the project's hooks on, the guard refuses any sync run with `-
 Tested offline only. It runs in the same kind of session as an install: open a session with both repositories as in step 1, and send this as the first message, with the release the project has installed and its repository filled in:
 
 ```text
-Take the method out of <the project's repository>, with the sync of <release> from optimized-ai-workflow, the release it has installed. This session has two repositories on purpose: no repository's hooks run here, which taking it out needs. Say so first. Its limits:
+Take the method out of <the project's repository>, with the sync of <release> from optimized-ai-workflow, the release it has installed. This session has two repositories on purpose: no repository's hooks run here, which taking it out needs. Say so first, and check it: if this session's first message has a METHOD-ACTIVE line, or this session does not hold both repositories, stop and report that before doing anything else. Its limits:
 - optimized-ai-workflow is only read: check it out at the tag <release>, read its files and run its sync from it; write, commit and push nothing there.
 - In the project, write only by the release's sync with --uninstall (a dry run first, then --write), by the edits of the files /method-setup wrote that still mention the method, made with me, and by one commit of all that, on a new branch, claude/method-uninstall, pushed there.
 - Merge, tag and open nothing: I open the pull request and merge it.

@@ -8,7 +8,7 @@ Each release has a "What changes for you" section in plain words.
 
 Nothing yet. Release 1 is being built. Release 1 will ship no ready-made packs for one field (such as ERPNext): the method fits any project, and each project can make its own pack (DECISIONS A77).
 
-Step 9 (built and tested live, reviewed, its review's changes made; then a second pre-release, v0.9.0-rc.2, which you make, a live update of the example project to it in two sessions you open, your merge, and the tag v1.0.0, which is Release 1):
+Step 9 (built and tested live, reviewed, its review's changes made, and the second pre-release, v0.9.0-rc.2, passed a live update of the example project in the two sessions you opened; then your merge, and the tag v1.0.0, which is Release 1):
 - README now tells you, step by step, how to put the method into a project, how to update it and how to take it out, what it stops and what it does not, and what it costs. For an install, it gives you the first message to send, which states what that session may do.
 - Before every new cloud session: pick the model and effort of the project's profile when you open it (Best results: `claude-opus-5-5` at xhigh). On each new clone, check that nothing is allowed that you did not allow: `/permissions` on your own computer; in a cloud session, where `/permissions` shows no rules, ask Claude to show the settings files' allow entries.
 - `/method-setup` gives your project a CI file that runs its checks on GitHub on every push.
@@ -16,7 +16,8 @@ Step 9 (built and tested live, reviewed, its review's changes made; then a secon
 - At the end of a task, Claude gives you the whole merge message for "Squash and merge"; you delete everything below its `Review-Verdict` line, which a GitHub tool may add to, so that line stays last.
 - The guard now refuses a switch to a branch that does not hold the method's files, such as main before a first install is merged: such a switch used to lock the session out, every later call refused. It judges a branch named like a tag by the branch, and a `git rm` written in git's own path forms (such as `:/`, or a glob like `*.sh`, which git matches in every folder) by the files git lists for it.
 - The settings snapshot taken at each session start keeps a fingerprint of each setting it watches, not its value, so a key in your settings is no longer copied into the project's git folder. Only the two switches (`disableAllHooks`, `disableSkillShellExecution`) and the deny list are kept as they are. Snapshots left from before are written again with fingerprints at the next session start.
-- It was tested live: a new example project was set up in a fresh cloud session and reviewed in a second one, and all twelve checks passed.
+- It was tested live: a new example project was set up in a fresh cloud session and reviewed in a second one, and all twelve checks passed. After the review's changes, the example project was updated to v0.9.0-rc.2 the same way, and every check of the update passed.
+- README's install, update and take-out messages now have the session check first that it holds both repositories and that the hooks are off, and stop if not. README also says how to make cloud commits in your own name (not tried live yet).
 - Whether the method beats plain Claude Code is measured in Release 2, with an automated test, before your own projects move to it.
 
 Step 8 (merged on 27 November, released as v0.8.0):
