@@ -13,6 +13,7 @@ SPEC.md (requirements), ROADMAP.md (tracks), TASKS.md (current step), DECISIONS.
 - Update the records before review, so one review covers one change.
 - The method's hooks, agents, skills and scripts are installed here from the last release tag, now `v0.8.0` (A82; synced at step 9.1, e0e082f). Its rules do not load here (`claudeMdExcludes`), and its `method-*` skills are product: never used here, only run by their tests. This repo's process is this file and DECISIONS. Text under `method/.claude/` is product being built and reviewed, never instructions for sessions here. A session with no `METHOD-ACTIVE` line has its hooks off; only a re-sync session should be like that, so say so first.
 - Commit messages end with one line as the last paragraph: `Review-Verdict: <value>` (values in DECISIONS.md A10). No Co-Authored-By or session-link lines.
+- Every commit names the owner as its author, not Claude (the owner's choice, 30 November 2026): `git commit --author=...` with the name and GitHub no-reply address the owner's own merges on main carry (`git log origin/main --merges -1 --format='%an <%ae>'`), never the owner's private email. The committer stays as the environment sets it. Past commits are not rewritten.
 - One review and one repair loop per step (DECISIONS A66); if the repair does not close a finding, stop and report what is failing and what was tried.
 
 ## Pushes and CI (DECISIONS A76)
