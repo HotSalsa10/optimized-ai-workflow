@@ -2,6 +2,8 @@
 
 Written 27 November 2026, on claude/step9-compare, from step 9's research of that day (a workflow of 14 agents: four readers, three designs, three judges, a synthesis and three critiques; then three critics of an automated version, and Claude's simulation of the decision rule). It is a design note, not a plan: Release 2 turns it into one, after Release 1. The owner chose this timing on 27 November ("Finish v1, then test"); step 9's S19 and A83 record it. Labels: [M] measured, [D] documented, [R] read in this repo's files, [I] inferred.
 
+Version 2, 30 November 2026, after Release 1 (`v1.0.0`): the owner chose that the runs use the owner's Claude subscription, not an API key, and that the test starts small ("do smaller one"; DECISIONS A84). Section 6 says what that changes; sections 1 to 5 stand where section 6 does not change them.
+
 ## 1. The question
 
 Does working with the method give better results than plain Claude Code, by enough to be worth its cost? Measured on realistic tasks, with the rule that turns scores into a verdict fixed and committed before any run, so the result cannot be read kindly afterwards (SPEC R16).
@@ -69,4 +71,20 @@ Each was raised by a critic who checked it against the repo or measured it here,
 
 ## 5. The owner's part, as now foreseen
 
-The decision card (the size, the cost ceiling in the owner's words, what of the cost may be published, C's paragraph); the task kinds confirmed; a Console workspace and key with a spend limit, added to a new environment as a variable; one new session on it; a ceiling set after a priced trial; the merges; reading the result. About 2 to 4 hours of the owner's attention, and the credits.
+The decision card (the size, the cost ceiling in the owner's words, what of the cost may be published, C's paragraph); the task kinds confirmed; a Console workspace and key with a spend limit, added to a new environment as a variable; one new session on it; a ceiling set after a priced trial; the merges; reading the result. About 2 to 4 hours of the owner's attention, and the credits. (Version 2 replaces the key and the credits: section 6.)
+
+## 6. Version 2: on the owner's subscription, and smaller
+
+**The sign-in.** The owner makes a long-lived sign-in token from their Claude subscription with `claude setup-token` on their own computer, and adds it by hand to a new personal environment for this repository as a variable under a neutral name (not `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, so this session's own client cannot pick it up). The relay of section 4 adds it to each run's requests in place of a key. Whether a relayed subscription sign-in works for the runner's clients is measured in the trial [I]; if it does not, the runs go on the owner's own computer, signed in as usual, through the same committed runner, or back to an API key with a spend limit, the owner's choice then. No key or token is ever written into the repository, a log or a report.
+
+**The terms.** Before any run, the owner checks that the subscription's terms allow this automated use of Claude Code (about 45 runs); the plan does not assume it [owner].
+
+**The ceiling.** No money is spent beyond the subscription; the ceiling is the share of the plan's usage allowance the owner gives the series, in the owner's words. The runner stops at a usage-limit message, marks that run void (and the void rules of section 4 apply to every arm alike), and goes on in the next window. The owner's own use of Claude shares the same allowance while the series runs.
+
+**The trial first.** One trial task, run 2 times as M, 2 as C and once as P (5 runs). It measures each run's share of the allowance (the owner reads the plan's usage before and after), its tokens and time, and whether the token and the relay work, and its per-run points feed the rate check of section 4. The trial's runs do not count toward the verdict.
+
+**The size, chosen after the trial.** The default is 10 tasks with 2 runs each, for M and C only (40 runs; P runs only in the trial, as M against P was reported, not steering). From section 2's table, at 10 × 2 with a margin of 4: equal arms give a false WIN 6% of the time and a false LOSE 12%, over the 10% section 4 allows, so the margin is raised, or a LOSE reads "no difference shown"; a large difference (traps missed 20% against 50%) shows as WIN about half the time, a moderate one (30% against 50%) about a third. So a DRAW from the small series means that no large difference was seen, not that there is none, and the report says so. If the trial shows the runs are light on the allowance, the owner can raise the size toward 20 × 2. With 10 tasks, each of the five task kinds has two; the owner confirms the kinds as before.
+
+**Cost.** Tokens are recorded per run from the relay's log and reported as M's ratios to C's; with no money spent, no list price is needed, and none is published.
+
+**The owner's part, version 2.** The decision card (the size after the trial, the share of the allowance, C's paragraph); the task kinds confirmed; the terms checked; the token made and added to a new environment; one new session on it; the merges; reading the result. About 2 to 4 hours of the owner's attention, spread over the days the allowance allows.

@@ -18,7 +18,7 @@ Step 9 (built and tested live, reviewed, its review's changes made, and the seco
 - The settings snapshot taken at each session start keeps a fingerprint of each setting it watches, not its value, so a key in your settings is no longer copied into the project's git folder. Only the two switches (`disableAllHooks`, `disableSkillShellExecution`) and the deny list are kept as they are. Snapshots left from before are written again with fingerprints at the next session start.
 - It was tested live: a new example project was set up in a fresh cloud session and reviewed in a second one, and all twelve checks passed. After the review's changes, the example project was updated to v0.9.0-rc.2 the same way, and every check of the update passed.
 - README's install, update and take-out messages now have the session check first that it holds both repositories and that the hooks are off, and stop if not. README also says how to make cloud commits in your own name (not tried live yet).
-- Whether the method beats plain Claude Code is measured in Release 2, with an automated test, before your own projects move to it.
+- Whether the method beats plain Claude Code is measured in Release 2, with an automated test, before your own projects move to it. As you chose on 30 November, it runs on your Claude subscription, not an API key, and starts small: a five-run trial, then about 40 runs. A test that small can show only a large difference.
 
 Step 8 (merged on 27 November, released as v0.8.0):
 - This repository now runs the method's own hooks, from the first release, so any friction shows up here before it reaches your projects.
