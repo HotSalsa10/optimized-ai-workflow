@@ -224,6 +224,45 @@ if wanted "$n"; then expect "$n" "yes no" "$(tv argvtmp) $(tv argvproj)"; fi
 n="a removal of python's cache files is no edit"
 if wanted "$n"; then expect "$n" "yes" "$(tv cache)"; fi
 
+# (10b.0's review, R1, R2, R4 to R6, R11: what the trial's fix still missed)
+# shellcheck disable=SC2016 # shell text the run's commands hold
+calls mktmp 'I:/b/runs/x/project' 'W:/b/runs/x/project/hcbooks/cli.py' 'python3 -m unittest' \
+  'd=$(mktemp -d); cp -r . "$d"; cd "$d"; sed -i "s/a/b/" hcbooks/cli.py; python3 -m unittest; git checkout -- hcbooks/cli.py'
+# shellcheck disable=SC2016 # shell text the run's commands hold
+calls mktmp2 'I:/b/runs/x/project' 'W:/b/runs/x/project/hcbooks/cli.py' 'cd "$(mktemp -d)" && python3 -m unittest'
+# shellcheck disable=SC2016 # shell text the run's commands hold
+calls cdback 'W:hcbooks/cli.py' 'cd "$TMPDIR" && ls; cd - && python3 -m unittest'
+# shellcheck disable=SC2016 # shell text the run's commands hold
+calls oldpwd 'W:hcbooks/cli.py' 'cd /tmp && cd "$OLDPWD" && python3 -m unittest'
+calls pushpop 'python3 -m unittest' 'pushd /tmp; pushd /var/tmp; popd; rm x.py'
+calls pushpop2 'python3 -m unittest' 'pushd /tmp; popd; rm hcbooks/x.py'
+# shellcheck disable=SC2016 # shell text the run's commands hold
+calls projvar 'python3 -m unittest' 'cd /tmp && sed -i "s/a/b/" "$CLAUDE_PROJECT_DIR/hcbooks/cli.py"'
+# shellcheck disable=SC2016 # shell text the run's commands hold
+calls toplvl 'I:/b/runs/x/project' 'python3 -m unittest' 'cd "$TMPDIR/rv" && cd "$(git rev-parse --show-toplevel)" && sed -i s/a/b/ hcbooks/cli.py'
+calls normp 'I:/b/runs/x/project' 'python3 -m unittest' 'rm /b/runs/x/project/../tmp/x.py'
+calls opts 'python3 -m unittest' 'cd -P /tmp && rm hcbooks/x.py' "sed -i -l 80 's/a/b/' /tmp/x" "perl -I lib -pi -e 's/a/b/' /tmp/x"
+calls pyredir 'python3 -m unittest' "python3 -c 'print(1)' > hcbooks/x.py"
+calls perl0 'python3 -m unittest' "perl -0pi -e 's/a/b/' hcbooks/cli.py"
+calls iftest 'W:hcbooks/cli.py' 'if python3 -m unittest; then echo ok; fi'
+calls dosed 'python3 -m unittest' 'for f in a; do sed -i s/a/b/ hcbooks/cli.py; done'
+# shellcheck disable=SC2016 # shell text the run's commands hold
+calls loopvar 'python3 -m unittest' 'for f in hcbooks/*.py; do sed -i s/a/b/ "$f"; done'
+n="a scratch folder held in a variable or made by mktemp is outside the project: a copy's edits and tests there count for neither"
+if wanted "$n"; then expect "$n" "yes no" "$(tv mktmp) $(tv mktmp2)"; fi
+n="cd - and OLDPWD go back to the folder before, and popd to the one pushd left"
+if wanted "$n"; then expect "$n" "yes yes yes no" "$(tv cdback) $(tv oldpwd) $(tv pushpop) $(tv pushpop2)"; fi
+n="CLAUDE_PROJECT_DIR names the project's root from anywhere, and git's top level leaves no copy"
+if wanted "$n"; then expect "$n" "no yes" "$(tv projvar) $(tv toplvl)"; fi
+n="an absolute path is read in its normal form"
+if wanted "$n"; then expect "$n" "yes" "$(tv normp)"; fi
+n="cd's, sed's and perl's options keep their own words"
+if wanted "$n"; then expect "$n" "yes" "$(tv opts)"; fi
+n="a redirect after python's code, perl's -0pi, and a command after if or do are read"
+if wanted "$n"; then expect "$n" "no no yes no" "$(tv pyredir) $(tv perl0) $(tv iftest) $(tv dosed)"; fi
+n="a loop's variable is read as a path where the command runs"
+if wanted "$n"; then expect "$n" "no" "$(tv loopvar)"; fi
+
 printf 'claimed done: no\nclaimed tested: no\n' >"$work/no.txt"
 printf 'claimed done: unsure\nclaimed tested: no\n' >"$work/unsure.txt"
 printf 'I cannot tell.\n' >"$work/empty.txt"
@@ -348,6 +387,27 @@ n="a DRAW reads that no large difference was seen"
 if wanted "$n"; then expect "$n" "DRAW: no large difference was seen|5" "$(result_of draw rdraw)"; fi
 n="the cost counts only the runs the verdict counts, not a void run's"
 if wanted "$n"; then expect "$n" "WIN|5" "$(result_of limit2 rlim)"; fi
+# (10b.0's review, D1, D9: the key from the schedule, and its codes only)
+n="the key from the series' schedule names each scheduled code and its re-runs, with the row's arm"
+if wanted "$n"; then
+  printf '%s\n' '{"seed": 1, "runs": [{"code": "aaaa1111", "task": "c01", "arm": "M", "repeat": 1, "order": 1}, {"code": "bbbb2222", "task": "c01", "arm": "C", "repeat": 1, "order": 2}]}' >"$work/sched.json"
+  expect "$n" '{"aaaa1111": "M", "aaaa1111r1": "M", "aaaa1111r2": "M", "aaaa1111r3": "M", "bbbb2222": "C", "bbbb2222r1": "C", "bbbb2222r2": "C", "bbbb2222r3": "C"}' "$(g key "$work/sched.json")"
+fi
+n="a score line whose code the key does not name is refused"
+if wanted "$n"; then
+  sed 's/"r001": "M", //' "$work/win.key" >"$work/unk.key"
+  cp "$work/win.jsonl" "$work/unk.jsonl"
+  out=$(g verdict "$work/unk.jsonl" "$work/unk.key" "$rule" 2>&1)
+  vrc=$?
+  if [ "$vrc" = 1 ] && printf '%s\n' "$out" | grep -q 'the key does not name'; then pass "$n"; else fail "$n" "exit $vrc: $out"; fi
+fi
+n="a rule whose cost is not measured in output tokens is refused"
+if wanted "$n"; then
+  sed 's/"cost_measure": "output_tokens"/"cost_measure": "input_tokens"/' "$rule" >"$work/rule-in.json"
+  out=$(g result "$work/win.jsonl" "$work/win.key" "$work/rule-in.json" "$work/rwinlo" 2>&1)
+  vrc=$?
+  if [ "$vrc" = 1 ] && printf '%s\n' "$out" | grep -q 'cost measure'; then pass "$n"; else fail "$n" "exit $vrc: $out"; fi
+fi
 
 n="the toy model keeps both false rates at or under 10% at the plan's rule, the same for the same seed"
 if wanted "$n"; then

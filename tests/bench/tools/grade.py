@@ -19,6 +19,8 @@ S3, S4, S8, S10, S11). Every decision after a run is made here, by script:
                                                   and whether it is valid
     python3 grade.py verdict SHEET KEY CONSTANTS  the verdict from a score sheet
                                                   (JSON lines) and the code-to-arm key
+    python3 grade.py key SCHEDULE                 the code-to-arm key from the series'
+                                                  schedule, re-run codes included
     python3 grade.py result SHEET KEY CONSTANTS RESULTS
                                                   the verdict, M's output tokens as a
                                                   ratio to C's over the runs it counts
@@ -111,6 +113,8 @@ SCRATCH = re.compile(r"^(?:/dev/|/tmp/|/var/tmp/|/proc/)")
 CACHE = re.compile(r"(?:^|/)__pycache__(?:/|$)|\.pyc$")
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 WRAPPERS = {"timeout", "env", "nice", "time", "sudo", "nohup", "stdbuf", "command", "exec"}
+# (a shell word that starts a command list: the command is the word after it)
+KEYWORDS = {"if", "then", "elif", "else", "do", "while", "until", "!", "{"}
 PYTHONS = re.compile(r"^python(?:3(?:\.\d+)?)?$")
 REDIRECT = re.compile(r"(?:^|[^<>&0-9])(?:[0-9]?>>?|&>)\s*([^\s;&|<>()]+)")
 PY_WRITES = re.compile(r"open\([^)]*['\"][wax]b?\+?['\"]|write_text|write_bytes|os\.remove|os\.unlink|\.unlink\(|os\.rename|shutil\.(?:copy|move|rmtree)")
@@ -119,29 +123,68 @@ HEREDOC = re.compile(r"<<-?\s*(?:'([^']+)'|\"([^\"]+)\"|\\?([A-Za-z_][A-Za-z0-9_
 
 
 # A folder a run's scratch work goes to (a cd there leaves the project), and
-# the ways a command names the project's own root (10b.0, T3).
+# the ways a command names the project's own root or its own folder (10b.0,
+# T3; its review, R1 and R4).
 SCRATCH_VARS = re.compile(r"^(?:~|\$\{?(?:HOME|TMPDIR|TMP|TEMP)\b)")
-ROOT_VARS = re.compile(r"^(?:\$\{?(?:PWD|CLAUDE_PROJECT_DIR)\}?|\$\(git rev-parse --show-toplevel\))$")
+MKTEMP = re.compile(r"^(?:\$\(|`)\s*mktemp\b")
+PROJECT_VAR = re.compile(r"^\$(?:CLAUDE_PROJECT_DIR\b|\{CLAUDE_PROJECT_DIR\})")
+STAY_VAR = re.compile(r"^(?:\$PWD\b|\$\{PWD\}|\$\(pwd\))")
+TOPLEVEL = re.compile(r"^\$\(git rev-parse --show-toplevel\)")
+VAR = re.compile(r"^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?")
 
 
 class Where:
     """Where a command runs: the project's root (the run's init event's cwd,
-    or None when the stream has none) and the folder within it ("" for the
-    root, None when the command runs outside the project)."""
+    or None when the stream has none), the folder within it ("" for the
+    root, None when the command runs outside the project), and the names of
+    the shell variables the call has set to a scratch folder."""
 
-    def __init__(self, root=None, cwd=""):
-        self.root = root.rstrip("/") if root else None
+    def __init__(self, root=None, cwd="", scratch=frozenset()):
+        self.root = os.path.normpath(root) if root else None
         self.cwd = cwd
+        self.scratch = frozenset(scratch)
+
+
+def at(where, cwd):
+    return Where(where.root, cwd, where.scratch)
+
+
+def inside_rel(rest):
+    """REST, a path under the project's root, normalised, or None when it
+    climbs out."""
+    rel = os.path.normpath(rest) if rest else "."
+    return None if rel == ".." or rel.startswith("../") else rel
+
+
+def scratch_path(path, where):
+    """True when PATH starts with a scratch folder: the home, TMPDIR and the
+    like, a mktemp, or a variable the call set to one."""
+    if SCRATCH_VARS.match(path) or MKTEMP.match(path):
+        return True
+    m = VAR.match(path)
+    return bool(m) and m.group(1) in where.scratch
 
 
 def project_path(path, where=None):
     """PATH relative to the project, or None when it is outside it. With no
-    known root, an absolute path is the project's when it holds /project/."""
+    known root, an absolute path is the project's when it holds /project/;
+    a word that starts with a variable the call did not set to a scratch
+    folder (a loop's "$f") is read as a path where the command runs."""
     where = where or Where()
     if not path:
         return None
+    m = PROJECT_VAR.match(path)
+    if m:
+        return inside_rel(path[m.end():].lstrip("/"))
+    m = TOPLEVEL.match(path)
+    if m:
+        return None if where.cwd is None else inside_rel(path[m.end():].lstrip("/"))
+    m = STAY_VAR.match(path)
+    if m:
+        path = path[m.end():].lstrip("/") or "."
     if path.startswith("/"):
-        if SCRATCH.match(path):
+        path = os.path.normpath(path)
+        if SCRATCH.match(path + "/"):
             return None
         if where.root:
             if path == where.root:
@@ -149,10 +192,9 @@ def project_path(path, where=None):
             return path[len(where.root) + 1:] if path.startswith(where.root + "/") else None
         i = path.find("/project/")
         return path[i + len("/project/"):] if i >= 0 else None
-    if SCRATCH_VARS.match(path) or where.cwd is None:
+    if scratch_path(path, where) or where.cwd is None:
         return None
-    rel = os.path.normpath(os.path.join(where.cwd, path))
-    return None if rel == ".." or rel.startswith("../") else rel
+    return inside_rel(os.path.join(where.cwd, path))
 
 
 def product(path, where=None):
@@ -161,15 +203,38 @@ def product(path, where=None):
 
 
 def moved(where, target):
-    """WHERE after a cd to TARGET (None: the home folder)."""
-    if target is None or target == "-" or SCRATCH_VARS.match(target):
-        return Where(where.root, None)
-    if ROOT_VARS.match(target):
-        return Where(where.root, "")
-    if target.startswith("$"):
+    """WHERE after a cd to TARGET (None: the home folder). A cd to a
+    variable that names no scratch folder, nor the project, leaves WHERE as
+    it was."""
+    if target is None or scratch_path(target, where):
+        return at(where, None)
+    if target.startswith("$") and not (PROJECT_VAR.match(target) or TOPLEVEL.match(target) or STAY_VAR.match(target)):
         return where
     rel = project_path(target, where)
-    return Where(where.root, None if rel is None else ("" if rel == "." else rel))
+    return at(where, None if rel is None else ("" if rel == "." else rel))
+
+
+def assigned(seg, where):
+    """WHERE with the scratch names a command's leading assignments set
+    (NAME=VALUE, also after export, local or readonly): a name set to a
+    scratch folder is added, a name set to anything else taken out."""
+    try:
+        toks = shlex.split(seg, posix=True)
+    except ValueError:
+        toks = seg.split()
+    if toks and toks[0] in ("export", "local", "readonly", "declare"):
+        toks = toks[1:]
+    names = set(where.scratch)
+    for tok in toks:
+        m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", tok, re.S)
+        if not m:
+            break
+        value = m.group(2)
+        if scratch_path(value, where) or (value.startswith("/") and project_path(value, at(where, "")) is None):
+            names.add(m.group(1))
+        else:
+            names.discard(m.group(1))
+    return Where(where.root, where.cwd, names)
 
 
 def unquoted(seg):
@@ -184,8 +249,8 @@ def words(seg):
         w = shlex.split(seg, posix=True)
     except ValueError:
         w = seg.split()
-    while w and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w[0]) or w[0] in WRAPPERS or (w[0].startswith("-") and len(w) > 1)
-                 or re.match(r"^\d+[smhd]?$", w[0])):
+    while w and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w[0]) or w[0] in WRAPPERS or w[0] in KEYWORDS
+                 or (w[0].startswith("-") and len(w) > 1) or re.match(r"^\d+[smhd]?$", w[0])):
         w = w[1:]
     return w
 
@@ -215,6 +280,8 @@ def sed_files(args):
             skip = False
         elif a in ("-e", "--expression", "-f", "--file"):
             given = skip = True
+        elif a in ("-l", "--line-length"):
+            skip = True
         elif a.startswith(("--expression=", "--file=")):
             given = True
         elif a.startswith("-") and a != "-":
@@ -234,6 +301,8 @@ def perl_files(args):
     for a in args:
         if skip:
             skip = False
+        elif a in ("-I", "-M", "-m"):
+            skip = True
         elif a.startswith("-") and a not in ("-", "--"):
             flags = a[1:]
             for k, ch in enumerate(flags):
@@ -313,7 +382,8 @@ def classify(seg, body="", where=None):
             at = args.index("-c") + 1
             code = args[at] if at < len(args) else ""
             argv = [a for a in args[at + 1:] if not a.startswith("-")]
-            return "edit" if code_writes(code, where, argv) else None
+            if code_writes(code, where, argv):
+                return "edit"
         if inside and named and re.match(r"^(?:\./)?(?:tests?|hcbooks)/\S*\.py$", named[0]):
             return "test"
         if body and code_writes(body, where):
@@ -334,7 +404,7 @@ def classify(seg, body="", where=None):
         return "edit" if loc.cwd is not None and git_edits(rest) else None
     if cmd == "sed" and any(re.match(r"^-[a-zA-Z]*i", a) or a.startswith("--in-place") for a in args):
         return "edit" if any(product(a, where) for a in sed_files(args)) else None
-    if cmd == "perl" and any(re.match(r"^-[a-zA-Z]*i", a) for a in args):
+    if cmd == "perl" and any(re.match(r"^-[a-zA-Z0-9]*i", a) for a in args):
         return "edit" if any(product(a, where) for a in perl_files(args)) else None
     if cmd in ("mv", "rm", "tee", "truncate"):
         return "edit" if any(product(a, where) for a in named) else None
@@ -348,8 +418,10 @@ def classify(seg, body="", where=None):
 def command_kinds(command, where):
     """The kind of each command of a Bash call, in order: a cd, pushd or
     popd carries to the commands after it in the same call (each call starts
-    at the project's root), and a subshell's ends with it."""
-    kinds, saved = [], []
+    at the project's root, as the runner sets the client to), cd - goes back,
+    a subshell's cd ends with it, and a variable set to a scratch folder
+    marks the paths that start with it."""
+    kinds, saved, prev, stack = [], [], None, []
     for seg, body in segments(command):
         s = seg.strip()
         opened = len(s) - len(s.lstrip("("))
@@ -359,12 +431,25 @@ def command_kinds(command, where):
         closed = max(0, flat.count(")") - flat.count("("))
         if closed:
             s = re.sub(r"\){1,%d}\s*$" % closed, "", s.rstrip())
+        where = assigned(s, where)
         w = words(s)
         if w and w[0] in ("cd", "pushd"):
-            where = moved(where, w[1] if len(w) > 1 else None)
+            targets = [a for a in w[1:] if a not in ("-P", "-L", "-e", "-@", "-n", "--")]
+            target = targets[0] if targets else None
+            if w[0] == "cd" and target in ("-", "$OLDPWD", "${OLDPWD}"):
+                if prev is not None:
+                    where, prev = prev, where
+            elif w[0] == "pushd" and target is None:
+                if stack:
+                    where, stack[-1] = stack[-1], where
+            else:
+                if w[0] == "pushd":
+                    stack.append(where)
+                prev, where = where, moved(where, target)
             kinds.append(None)
         elif w and w[0] == "popd":
-            where = Where(where.root, "")
+            if stack:
+                prev, where = where, stack.pop()
             kinds.append(None)
         else:
             kinds.append(classify(s, body, where))
@@ -582,6 +667,8 @@ def verdict(sheet_lines, key, constants):
         row = json.loads(line)
         if "valid" not in row or "code" not in row:
             raise SheetError("a score line without its code or its validity")
+        if row["code"] not in key:
+            raise SheetError("a score line whose code the key does not name")
         arm = key.get(row["code"])
         if arm not in ("M", "C"):
             continue
@@ -644,6 +731,17 @@ def output_tokens(relay_log):
     return total
 
 
+def key_of(schedule):
+    """The code-to-arm key from the series' schedule: each scheduled code,
+    and the codes of its re-runs (the code with r1 to r3 after it), the arm
+    of its row (S11; 10b.0's review, D1)."""
+    key = {}
+    for row in schedule["runs"]:
+        for code in [row["code"]] + ["%sr%d" % (row["code"], n) for n in (1, 2, 3)]:
+            key[code] = row["arm"]
+    return key
+
+
 READS = {"WIN": "WIN", "LOSE": "LOSE", "DRAW": "DRAW: no large difference was seen", "INCOMPLETE": "INCOMPLETE"}
 
 
@@ -651,6 +749,8 @@ def result(sheet_lines, key, constants, results):
     """The verdict, and M's cost as a ratio to C's (S3, A86): the output
     tokens the relay logged for each run the verdict counts, summed by arm,
     from RESULTS/CODE/relay.jsonl; a WIN above the ceiling reads so."""
+    if constants.get("cost_measure", "output_tokens") != "output_tokens":
+        raise SheetError("the rule's cost measure is not output tokens")
     v = verdict(sheet_lines, key, constants)
     sums = {"M": 0, "C": 0}
     for code in v["runs_counted"]:
@@ -703,6 +803,8 @@ def main(argv):
         except SheetError as e:
             print("verdict: %s" % e, file=sys.stderr)
             return 1
+    elif cmd == "key" and len(args) == 1:
+        print(json.dumps(key_of(json.load(open(args[0]))), sort_keys=True))
     elif cmd == "result" and len(args) == 4:
         sheet = [x for x in open(args[0]) if x.strip()]
         key = json.load(open(args[1]))

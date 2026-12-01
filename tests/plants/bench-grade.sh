@@ -254,9 +254,9 @@ cat >"$work/plants.txt" <<'PLANTS-END'
             continue
 ---
 === a cd not followed | tests/bench/tools/grade.py | a cd carries to the commands after it in its own call only, and a subshell's ends with it
-            where = moved(where, w[1] if len(w) > 1 else None)
+                prev, where = where, moved(where, target)
 ---
-            where = where
+                prev = where
 === a subshell's cd kept after it | tests/bench/tools/grade.py | a cd carries to the commands after it in its own call only, and a subshell's ends with it
             if saved:
                 where = saved.pop()
@@ -286,9 +286,11 @@ cat >"$work/plants.txt" <<'PLANTS-END'
 ---
             root = None
 === a cd to the run's scratch folder kept in the project | tests/bench/tools/grade.py | a test run in a copy of the project outside it is no test
-    if target is None or target == "-" or SCRATCH_VARS.match(target):
+    if SCRATCH_VARS.match(path) or MKTEMP.match(path):
+        return True
 ---
-    if target == "-":
+    if MKTEMP.match(path):
+        return True
 === the words given to python's code not read | tests/bench/tools/grade.py | a python write to a file named on its command line is the project's only when that file is
     if argv:
         return any(product(x, where) for x in argv)
@@ -329,6 +331,93 @@ READS = {"WIN": "WIN", "LOSE": "LOSE", "DRAW": "DRAW: no difference", "INCOMPLET
             counted += [r["code"] for r in valid]
 ---
             counted += [r["code"] for r in arms[a]]
+=== a variable set to a scratch folder read as the project | tests/bench/tools/grade.py | a scratch folder held in a variable or made by mktemp is outside the project: a copy's edits and tests there count for neither
+    return bool(m) and m.group(1) in where.scratch
+---
+    return False
+=== a mktemp folder read as the project | tests/bench/tools/grade.py | a scratch folder held in a variable or made by mktemp is outside the project: a copy's edits and tests there count for neither
+    if SCRATCH_VARS.match(path) or MKTEMP.match(path):
+---
+    if SCRATCH_VARS.match(path):
+=== an assignment of a scratch folder not kept | tests/bench/tools/grade.py | a scratch folder held in a variable or made by mktemp is outside the project: a copy's edits and tests there count for neither
+            names.add(m.group(1))
+---
+            names.discard(m.group(1))
+=== cd - not taken back | tests/bench/tools/grade.py | cd - and OLDPWD go back to the folder before, and popd to the one pushd left
+                    where, prev = prev, where
+---
+                    where = at(where, None)
+=== popd taken to the root | tests/bench/tools/grade.py | cd - and OLDPWD go back to the folder before, and popd to the one pushd left
+                prev, where = where, stack.pop()
+---
+                prev, where = where, at(where, "")
+=== CLAUDE_PROJECT_DIR not read as the root | tests/bench/tools/grade.py | CLAUDE_PROJECT_DIR names the project's root from anywhere, and git's top level leaves no copy
+    m = PROJECT_VAR.match(path)
+    if m:
+        return inside_rel(path[m.end():].lstrip("/"))
+---
+    m = None
+    if m:
+        return inside_rel(path[m.end():].lstrip("/"))
+=== git's top level taken for the root from a copy | tests/bench/tools/grade.py | CLAUDE_PROJECT_DIR names the project's root from anywhere, and git's top level leaves no copy
+        return None if where.cwd is None else inside_rel(path[m.end():].lstrip("/"))
+---
+        return inside_rel(path[m.end():].lstrip("/"))
+=== an absolute path not normalised | tests/bench/tools/grade.py | an absolute path is read in its normal form
+        path = os.path.normpath(path)
+---
+        path = path
+=== cd's options taken for its folder | tests/bench/tools/grade.py | cd's, sed's and perl's options keep their own words
+            targets = [a for a in w[1:] if a not in ("-P", "-L", "-e", "-@", "-n", "--")]
+---
+            targets = w[1:]
+=== sed's -l number taken for its script | tests/bench/tools/grade.py | cd's, sed's and perl's options keep their own words
+        elif a in ("-l", "--line-length"):
+            skip = True
+---
+        elif a in ("-l", "--line-length"):
+            pass
+=== perl's -I folder taken for a file | tests/bench/tools/grade.py | cd's, sed's and perl's options keep their own words
+        elif a in ("-I", "-M", "-m"):
+            skip = True
+---
+        elif a in ("-I", "-M", "-m"):
+            pass
+=== a redirect after python's code not read | tests/bench/tools/grade.py | a redirect after python's code, perl's -0pi, and a command after if or do are read
+            if code_writes(code, where, argv):
+                return "edit"
+---
+            return "edit" if code_writes(code, where, argv) else None
+=== perl's -0pi not seen in place | tests/bench/tools/grade.py | a redirect after python's code, perl's -0pi, and a command after if or do are read
+    if cmd == "perl" and any(re.match(r"^-[a-zA-Z0-9]*i", a) for a in args):
+---
+    if cmd == "perl" and any(re.match(r"^-[a-zA-Z]*i", a) for a in args):
+=== a command after if read as if | tests/bench/tools/grade.py | a redirect after python's code, perl's -0pi, and a command after if or do are read
+    while w and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w[0]) or w[0] in WRAPPERS or w[0] in KEYWORDS
+---
+    while w and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w[0]) or w[0] in WRAPPERS
+=== a loop's variable read as outside | tests/bench/tools/grade.py | a loop's variable is read as a path where the command runs
+    if scratch_path(path, where) or where.cwd is None:
+        return None
+    return inside_rel(os.path.join(where.cwd, path))
+---
+    if path.startswith("$") or scratch_path(path, where) or where.cwd is None:
+        return None
+    return inside_rel(os.path.join(where.cwd, path))
+=== the key without re-run codes | tests/bench/tools/grade.py | the key from the series' schedule names each scheduled code and its re-runs, with the row's arm
+        for code in [row["code"]] + ["%sr%d" % (row["code"], n) for n in (1, 2, 3)]:
+---
+        for code in [row["code"]]:
+=== a code the key does not name skipped | tests/bench/tools/grade.py | a score line whose code the key does not name is refused
+        if row["code"] not in key:
+            raise SheetError("a score line whose code the key does not name")
+---
+        if False:
+            raise SheetError("a score line whose code the key does not name")
+=== the cost measure not checked | tests/bench/tools/grade.py | a rule whose cost is not measured in output tokens is refused
+    if constants.get("cost_measure", "output_tokens") != "output_tokens":
+---
+    if False:
 PLANTS-END
 plant_data "$work/plants.txt" tests/bench-grade.test.sh only
 drop_sandbox "$work" || true

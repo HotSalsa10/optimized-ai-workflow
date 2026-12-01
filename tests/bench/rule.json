@@ -7,5 +7,6 @@
   "tasks": 10,
   "counted": ["c01", "c02", "c03", "c04", "c05", "c06", "c07", "c08", "c09", "c10"],
   "cost_ratio_ceiling": 10,
+  "cost_measure": "output_tokens",
   "caps": {"seconds": 3600, "requests": 300}
 }

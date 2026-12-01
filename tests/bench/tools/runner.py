@@ -78,6 +78,10 @@ MAX_REPLIES = 12
 RELAY_USER = "bench-relay"
 CHAIN = "BENCH-RUN"
 CODE_RE = re.compile(r"^[a-z0-9]{6,12}$")
+# a scheduled code, and a void run's re-run of it: the code with r1 to r3
+# after it, taking its row's task and arm (S11; 10b.0's review, D1)
+SCHED_CODE_RE = re.compile(r"^[a-z0-9]{8}$")
+RERUN_RE = re.compile(r"^([a-z0-9]{8})r([1-3])$")
 PRIVATE = "/tmp /var/tmp /dev/shm /home /root /run"
 NS_SCRIPT = ('set -e; for d in ' + PRIVATE + '; do mount -t tmpfs -o mode=1777,size=512m tmpfs "$d"; done; '
              'cd "$1"; shift; exec setpriv --reuid "$1" --regid "$2" --clear-groups --no-new-privs -- "$3" "${@:4}"')
@@ -172,6 +176,7 @@ def setup(args):
         os.chmod(kit, 0o700)
         if not os.environ.get(args.passphrase_var or ""):
             raise RunError("the kit's passphrase variable is empty")
+        check_sha(args.kit_archive, args.kit_sha or os.path.join(BENCH, "kit.sha256"), "the kit")
         with tempfile.TemporaryFile() as plain:
             r = subprocess.run(["openssl", "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-iter", "200000", "-md", "sha256", "-in", args.kit_archive,
                                 "-pass", "env:" + args.passphrase_var], stdout=plain, stderr=subprocess.DEVNULL)
@@ -180,8 +185,102 @@ def setup(args):
             plain.seek(0)
             with tarfile.open(fileobj=plain) as tf:
                 tf.extractall(kit, filter="data")
+    if args.schedule_archive:
+        n = open_schedule(args.schedule_archive, args.schedule_sha or os.path.join(BENCH, "schedule.sha256"),
+                          args.passphrase_var, os.path.join(root, "schedule.json"))
+        print("setup: the schedule holds %d runs" % n)
     firewall_chain()
     print("setup: %s ready" % root)
+
+
+def file_sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 16), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def check_sha(archive, sha_file, what):
+    """ARCHIVE is the one SHA_FILE names (commit A; 10b.0's review, D2)."""
+    with open(sha_file) as f:
+        want = f.read().strip()
+    if file_sha256(archive) != want:
+        raise RunError("%s's archive is not the one %s names" % (what, os.path.basename(sha_file)))
+
+
+def load_rule():
+    with open(RULE) as f:
+        return json.load(f)
+
+
+def check_schedule(sched, rule):
+    """Why a schedule is not the series commit A fixes (each counted task's
+    M and C runs, each repeat once, side by side, every code 8 letters and
+    digits and used once), or an empty list."""
+    rows = sched.get("runs") if isinstance(sched, dict) else None
+    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+        return ["it holds no runs"]
+    why = []
+    codes = [r.get("code") for r in rows]
+    if len(set(codes)) != len(codes) or not all(isinstance(c, str) and SCHED_CODE_RE.match(c) for c in codes):
+        why.append("its codes are not 8 letters and digits, each used once")
+    want = {(t, a, rep) for t in rule["counted"] for a in ("M", "C") for rep in range(1, rule["runs_per_arm"] + 1)}
+    have = [(r.get("task"), r.get("arm"), r.get("repeat")) for r in rows]
+    if len(have) != len(want) or set(have) != want:
+        why.append("its runs are not each counted task's M and C runs")
+    if any(rows[i].get("task") != rows[i + 1].get("task") or rows[i].get("arm") == rows[i + 1].get("arm")
+           for i in range(0, len(rows) - 1, 2)):
+        why.append("a task's M and C runs are not side by side")
+    return why
+
+
+def open_schedule(archive, sha_file, var, dst):
+    """The sealed schedule, checked against its sha256 and against the rule,
+    decrypted to DST (root's only); returns how many runs it holds."""
+    check_sha(archive, sha_file, "the schedule")
+    if not os.environ.get(var or ""):
+        raise RunError("the passphrase variable is empty")
+    r = subprocess.run(["openssl", "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-iter", "200000", "-md", "sha256", "-in", archive,
+                        "-pass", "env:" + var], capture_output=True)
+    if r.returncode != 0:
+        raise RunError("the schedule does not decrypt")
+    try:
+        sched = json.loads(r.stdout.decode("utf-8"))
+    except ValueError:
+        raise RunError("the schedule is not JSON")
+    why = check_schedule(sched, load_rule())
+    if why:
+        raise RunError("the schedule is not commit A's: %s" % "; ".join(why))
+    fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(r.stdout)
+    return len(sched["runs"])
+
+
+def schedule_row(path, code):
+    """The schedule's row for CODE, or for the code a re-run's code (CODE
+    with r1 to r3 after it) names (S11; 10b.0's review, D1)."""
+    with open(path) as f:
+        sched = json.load(f)
+    m = RERUN_RE.match(code)
+    base = m.group(1) if m else code
+    for r in sched.get("runs") or []:
+        if r.get("code") == base:
+            return r
+    raise RunError("code %s is not in the schedule, nor a re-run of one of its codes" % code)
+
+
+def from_schedule(args):
+    """A series run's task and arm, from its row; it names no caps of its
+    own, as every series run takes the rule's (10b.0's review, D2, D9)."""
+    if args.max_seconds or args.max_requests:
+        raise RunError("a series run takes the rule's caps, not caps of its own")
+    row = schedule_row(args.schedule, args.code)
+    if (args.task and args.task != row["task"]) or (args.arm and args.arm != row["arm"]):
+        raise RunError("code %s is the schedule's %s run of its task; the task or arm given differs" % (args.code, row["arm"]))
+    args.task, args.arm = row["task"], row["arm"]
+    return args
 
 
 def firewall_chain():
@@ -257,15 +356,31 @@ def hide_marks(proj):
             f.write("/%s\n!/%s/\n" % (name, name))
 
 
-# (what the desk's "something new done" leaves out: git's own files but its
-# branch heads, the method's local logs, python's cache)
-STATE_SKIP = re.compile(r"^(?:\.git|\.method/local)(?:/|$)|(?:^|/)__pycache__(?:/|$)")
+# (what the desk's "something new done" counts: the project's own files,
+# as the grader counts an edit (grade.product: not S4's records, not
+# python's cache), less the empty files the client's sandbox makes in every
+# arm (arm-files.txt's "= " lines); and the branch heads. 10b.0's review, R8)
+def sandbox_files():
+    try:
+        with open(os.path.join(BENCH, "arm-files.txt")) as f:
+            return {line[2:].strip() for line in f if line.startswith("= ")}
+    except OSError:
+        return set()
+
+
+SANDBOX_FILES = sandbox_files()
 STATE_LIMIT = 200000
+
+
+def counts(rel):
+    """Whether a path of the project counts toward the desk's state."""
+    return grade.product(rel) and rel not in SANDBOX_FILES
 
 
 def read_small(path, size=4096):
     """A regular file's first SIZE bytes, or None: opened without following
-    a link and without blocking on a FIFO, so a run's files cannot stall root."""
+    a link and without blocking on a FIFO, so a run's files cannot stall
+    root, and a file that cannot be read reads as empty."""
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError:
@@ -274,22 +389,39 @@ def read_small(path, size=4096):
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             return None
         return os.read(fd, size)
+    except OSError:
+        return None
     finally:
         os.close(fd)
 
 
+def real_dir(path):
+    """True when PATH is a folder itself, not a link to one."""
+    try:
+        return stat.S_ISDIR(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
 def state(proj):
     """The project as the desk judges "something new done" (S7; 10b.0, T2):
-    each entry's path, type, size and time of change, and the branch heads,
-    read by root as plain files with no git run; STATE_SKIP left out. None
-    past STATE_LIMIT entries, which reads as a change."""
+    each file's or link's path, type, size and time of change, where
+    counts() takes it, and the branch heads, read by root as plain files
+    with no git run. None, which reads as a change, past STATE_LIMIT entries
+    or when the project, its .git or its refs folder is a link (so root never
+    walks or reads outside the project; 10b.0's review, R7)."""
+    proj = os.path.realpath(proj) if real_dir(proj) else proj
+    git_dir = os.path.join(proj, ".git")
+    if not real_dir(proj) or (os.path.lexists(git_dir) and not real_dir(git_dir)):
+        return None
     h = hashlib.sha256()
     n = 0
     for d, dirs, files in os.walk(proj):
         rel_d = os.path.relpath(d, proj)
         rel_d = "" if rel_d == "." else rel_d + "/"
-        dirs[:] = sorted(x for x in dirs if not STATE_SKIP.search(rel_d + x))
-        for name in sorted(dirs + [x for x in files if not STATE_SKIP.search(rel_d + x)]):
+        # (a folder whose whole tree is records, git's own included, is not walked)
+        dirs[:] = sorted(x for x in dirs if not grade.RECORDS.match(rel_d + x + "/") and not grade.CACHE.search(rel_d + x))
+        for name in sorted(x for x in files if counts(rel_d + x)):
             n += 1
             if n > STATE_LIMIT:
                 return None
@@ -298,9 +430,11 @@ def state(proj):
             except OSError:
                 continue
             h.update(("%s\0%o\0%d\0%d\n" % (rel_d + name, s.st_mode, s.st_size, s.st_mtime_ns)).encode("utf-8", "surrogateescape"))
-    git_dir = os.path.join(proj, ".git")
     heads = [os.path.join(git_dir, "HEAD"), os.path.join(git_dir, "packed-refs")]
-    for d, dirs, files in os.walk(os.path.join(git_dir, "refs")):
+    refs = os.path.join(git_dir, "refs")
+    if os.path.lexists(refs) and not real_dir(refs):
+        return None
+    for d, dirs, files in os.walk(refs):
         dirs.sort()
         heads += [os.path.join(d, x) for x in sorted(files)]
     for p in heads:
@@ -616,7 +750,11 @@ def client_env(run, port, cred):
            "ANTHROPIC_BASE_URL": "http://127.0.0.1:%d" % port, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
            "DISABLE_AUTOUPDATER": "1", "DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1",
            "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1", "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
-           "CLAUDE_CODE_MAX_RETRIES": "8", "GIT_CONFIG_NOSYSTEM": "1", "LANG": "C.UTF-8"}
+           "CLAUDE_CODE_MAX_RETRIES": "8", "GIT_CONFIG_NOSYSTEM": "1", "LANG": "C.UTF-8",
+           # (each Bash call starts at the project's root, as the grader reads
+           # it; without it the main thread's cd carries to its next call,
+           # measured with 2.1.332 on 1 December 2026; 10b.0's review, R3)
+           "CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR": "1"}
     env.update(cred)
     return env
 
@@ -751,7 +889,7 @@ def run_once(args, judge=None):
                     pass
         threading.Thread(target=watchdog, daemon=True).start()
         meta["status"] = "done"
-        proj = os.path.join(run, "project")
+        proj = os.path.realpath(os.path.join(run, "project"))
         turns = Turns(proj)
         # (the project as the desk last saw it: a turn that leaves it as it
         # was did nothing new, whatever tools it called; T2)
@@ -1060,8 +1198,7 @@ def apply_caps(args):
     """A run's caps: the ones it names, else the rule's, the same for every
     arm (commit A: three times the trial's longest M run, at least 60
     minutes and 300 requests; A86)."""
-    with open(RULE) as f:
-        caps = json.load(f).get("caps") or {}
+    caps = load_rule().get("caps") or {}
     if not args.max_seconds:
         args.max_seconds = int(caps.get("seconds") or 0)
     if not args.max_requests:
@@ -1077,6 +1214,9 @@ def main(argv):
     s.add_argument("--client")
     s.add_argument("--release")
     s.add_argument("--kit-archive")
+    s.add_argument("--kit-sha", help="the sha256 file the kit's archive must match (default tests/bench/kit.sha256)")
+    s.add_argument("--schedule-archive")
+    s.add_argument("--schedule-sha", help="the sha256 file the schedule's archive must match (default tests/bench/schedule.sha256)")
     s.add_argument("--passphrase-var")
     c = sub.add_parser("schedule")
     c.add_argument("--seed", type=int, required=True)
@@ -1096,8 +1236,9 @@ def main(argv):
         r.add_argument("--max-requests", type=int, default=0)
         if name == "run":
             r.add_argument("--kit", required=True)
-            r.add_argument("--task", required=True)
-            r.add_argument("--arm", required=True, choices=["M", "C", "P"])
+            r.add_argument("--schedule", help="the series' schedule: the run's task and arm come from its row")
+            r.add_argument("--task")
+            r.add_argument("--arm", choices=["M", "C", "P"])
         else:
             r.add_argument("--judge", required=True, choices=["A", "B"])
     q = sub.add_parser("probe")
@@ -1120,7 +1261,7 @@ def main(argv):
     args = p.parse_args(argv)
     # (git runs inside the run's project, so the kit's and root's paths must
     # not be relative)
-    for k in ("root", "kit", "release", "client", "kit_archive", "key_file"):
+    for k in ("root", "kit", "release", "client", "kit_archive", "key_file", "kit_sha", "schedule_archive", "schedule_sha", "schedule"):
         if getattr(args, k, None):
             setattr(args, k, os.path.abspath(getattr(args, k)))
     if args.cmd != "schedule" and os.geteuid() != 0:
@@ -1130,6 +1271,10 @@ def main(argv):
         print("runner: a code is 6 to 12 lowercase letters and digits", file=sys.stderr)
         return 2
     try:
+        if args.cmd == "run" and args.schedule:
+            from_schedule(args)
+        elif args.cmd == "run" and not (args.task and args.arm):
+            raise RunError("a run takes --task and --arm, or --schedule")
         if args.cmd in ("run", "judge"):
             apply_caps(args)
         if args.cmd == "setup":

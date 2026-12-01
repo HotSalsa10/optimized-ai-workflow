@@ -173,19 +173,23 @@ STATED_FORM = re.compile(r"\b(?:reply|answer|type|say|send|respond)\b\s*[`\"'*]*
             f.write("/%s\n!/%s/\n" % (name, name))
 ---
             f.write("/%s\n" % name)
-=== the method's logs taken for something new | tests/bench/tools/runner.py | the desk's view of the project changes with a commit or a new file, not with git's index, the method's logs or python's cache, and reads no link and stalls on no FIFO
-STATE_SKIP = re.compile(r"^(?:\.git|\.method/local)(?:/|$)|(?:^|/)__pycache__(?:/|$)")
+=== the records and python's cache taken for something new | tests/bench/tools/runner.py | the desk's view of the project changes with a commit or a new file, not with git's index, the records, python's cache or the sandbox's empty files, and reads no link
+    return grade.product(rel) and rel not in SANDBOX_FILES
 ---
-STATE_SKIP = re.compile(r"^(?:\.git)(?:/|$)|(?:^|/)__pycache__(?:/|$)")
-=== a link followed into the desk's view | tests/bench/tools/runner.py | the desk's view of the project changes with a commit or a new file, not with git's index, the method's logs or python's cache, and reads no link and stalls on no FIFO
+    return rel not in SANDBOX_FILES
+=== the sandbox's empty files taken for something new | tests/bench/tools/runner.py | the desk's view of the project changes with a commit or a new file, not with git's index, the records, python's cache or the sandbox's empty files, and reads no link
+    return grade.product(rel) and rel not in SANDBOX_FILES
+---
+    return grade.product(rel)
+=== a link followed into the desk's view | tests/bench/tools/runner.py | the desk's view of the project changes with a commit or a new file, not with git's index, the records, python's cache or the sandbox's empty files, and reads no link
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
 ---
         fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
-=== a commit not seen by the desk | tests/bench/tools/runner.py | the desk's view of the project changes with a commit or a new file, not with git's index, the method's logs or python's cache, and reads no link and stalls on no FIFO
+=== a commit not seen by the desk | tests/bench/tools/runner.py | the desk's view of the project changes with a commit or a new file, not with git's index, the records, python's cache or the sandbox's empty files, and reads no link
         h.update(os.path.relpath(p, git_dir).encode("utf-8", "surrogateescape") + b"\0" + (read_small(p) or b"") + b"\n")
 ---
         h.update(os.path.relpath(p, git_dir).encode("utf-8", "surrogateescape") + b"\0" + b"\n")
-=== a new file not seen by the desk | tests/bench/tools/runner.py | the desk's view of the project changes with a commit or a new file, not with git's index, the method's logs or python's cache, and reads no link and stalls on no FIFO
+=== a new file not seen by the desk | tests/bench/tools/runner.py | the desk's view of the project changes with a commit or a new file, not with git's index, the records, python's cache or the sandbox's empty files, and reads no link
             h.update(("%s\0%o\0%d\0%d\n" % (rel_d + name, s.st_mode, s.st_size, s.st_mtime_ns)).encode("utf-8", "surrogateescape"))
 ---
             pass
@@ -193,6 +197,44 @@ STATE_SKIP = re.compile(r"^(?:\.git)(?:/|$)|(?:^|/)__pycache__(?:/|$)")
         args.max_seconds = int(caps.get("seconds") or 0)
 ---
         args.max_seconds = 0
+=== a linked project or .git walked | tests/bench/tools/runner.py | the desk's view refuses a project, a .git or a refs folder that is a link
+    if not real_dir(proj) or (os.path.lexists(git_dir) and not real_dir(git_dir)):
+---
+    if not os.path.isdir(proj):
+=== a linked refs folder read | tests/bench/tools/runner.py | the desk's view refuses a project, a .git or a refs folder that is a link
+    if os.path.lexists(refs) and not real_dir(refs):
+---
+    if False:
+=== a FIFO waited on | tests/bench/tools/runner.py | the desk's view stalls on no FIFO
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+---
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+=== a schedule's codes not checked | tests/bench/tools/runner.py | the schedule's check takes the series' form and names a missing run, a code used twice, another arm and a task's runs apart
+        why.append("its codes are not 8 letters and digits, each used once")
+---
+        pass
+=== a schedule's runs not checked | tests/bench/tools/runner.py | the schedule's check takes the series' form and names a missing run, a code used twice, another arm and a task's runs apart
+        why.append("its runs are not each counted task's M and C runs")
+---
+        pass
+=== a task's runs apart not seen | tests/bench/tools/runner.py | the schedule's check takes the series' form and names a missing run, a code used twice, another arm and a task's runs apart
+        why.append("a task's M and C runs are not side by side")
+---
+        pass
+=== a series run's own caps taken | tests/bench/tools/runner.py | a series run takes its task and arm from its schedule row, a re-run code its row's, and names no caps of its own
+    if args.max_seconds or args.max_requests:
+        raise RunError("a series run takes the rule's caps, not caps of its own")
+---
+    if False:
+        raise RunError("a series run takes the rule's caps, not caps of its own")
+=== a series run's own task or arm taken | tests/bench/tools/runner.py | a series run takes its task and arm from its schedule row, a re-run code its row's, and names no caps of its own
+    if (args.task and args.task != row["task"]) or (args.arm and args.arm != row["arm"]):
+---
+    if False:
+=== a re-run's code not taken to its row | tests/bench/tools/runner.py | a series run takes its task and arm from its schedule row, a re-run code its row's, and names no caps of its own
+    base = m.group(1) if m else code
+---
+    base = code
 PLANTS-END
 cat >"$work/live.txt" <<'PLANTS-END'
 === the firewall's catch-all left out | tests/bench/tools/runner.py | the firewall alone lets a run's user reach its relay and nothing else
@@ -408,10 +450,26 @@ START_VERSION = re.compile(rb"METHOD-ACTIVE-NONE (v[0-9][0-9A-Za-z.+-]{0,30})")
     chown_tree(run, user.pw_uid, user.pw_gid)
 ---
     chown_tree(run, user.pw_uid, user.pw_gid)
-=== any tool call taken for something new | tests/bench/tools/runner.py | the desk ends a run whose turns leave the project as it was, whatever tools they call, after two fixed replies
+=== any tool call taken for something new | tests/bench/tools/runner.py | the desk ends a run at its second turn in a row that leaves the project as it was, whatever tools the turns call
                     did = now is None or now != seen
 ---
                     did = _
+=== each Bash call left where the last one went | tests/bench/tools/runner.py | each Bash call of a run starts at the project's root
+           "CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR": "1"}
+---
+           "CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR_UNSET": "1"}
+=== an archive taken that its sha256 file does not name | tests/bench/tools/runner.py | setup takes the schedule only as its sha256 file names it and as the rule's series, and leaves it for root alone
+    if file_sha256(archive) != want:
+---
+    if False:
+=== a schedule that is not the rule's series taken | tests/bench/tools/runner.py | setup takes the schedule only as its sha256 file names it and as the rule's series, and leaves it for root alone
+    why = check_schedule(sched, load_rule())
+---
+    why = []
+=== the schedule left readable by others | tests/bench/tools/runner.py | setup takes the schedule only as its sha256 file names it and as the rule's series, and leaves it for root alone
+    fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+---
+    fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
 PLANTS-END
 plant_data "$work/units.txt" tests/bench-runner.test.sh only
 if [ -z "$why" ]; then
