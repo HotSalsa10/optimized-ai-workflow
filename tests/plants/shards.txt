@@ -31,7 +31,8 @@
 # settings.sh to part 4. Step 10.1 added bench-project.sh, timed whole as a
 # user who is not root (25 s), in part 5. Step 10.2 added bench-kit.sh
 # (87 s, the same way), in part 0. Step 10.4 added bench-grade.sh (42 s,
-# the same way), in part 6.
+# the same way), in part 6. Step 10.3 added bench-relay.sh (82 s, the same
+# way, once its test ran only the cases a plant names), in part 1.
 0 dev-checks.sh 758
 0 self-install.sh 269
 0 ci-config.sh 40
@@ -41,6 +42,7 @@
 1 done-check.sh 1058
 1 test-helpers.sh 44
 1 templates.sh 36
+1 bench-relay.sh 82
 2 guard.sh 423
 2 setup.sh 628
 2 session-audit.sh 123

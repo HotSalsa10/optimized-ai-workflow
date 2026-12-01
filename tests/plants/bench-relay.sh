@@ -83,7 +83,7 @@ PASS_BACK = re.compile(r"^(?:content-type|request-id|retry-after|x-should-retry|
 ---
     if False:
 PLANTS-END
-plant_data "$work/plants.txt" tests/bench-relay.test.sh
+plant_data "$work/plants.txt" tests/bench-relay.test.sh only
 drop_sandbox "$work" || true
 echo "plants: bench relay: $tests_pass passed, $tests_fail failed, $tests_skip skipped"
 [ "$tests_fail" -eq 0 ]
