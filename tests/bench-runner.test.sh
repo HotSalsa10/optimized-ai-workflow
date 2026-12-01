@@ -223,12 +223,15 @@ B4=/bench-test-$$-k
 mark=bench-leftover-$$
 fakes=""
 other_pid=""
-a=tst$$a
-b=tst$$b
-m=tst$$m
-cc=tst$$c
-l=tst$$l
-codes="$a $b $m $cc $l lm$$ gn$$ ${a:0:6}ja ${a:0:6}jb"
+# (codes are 6 to 12 letters and digits; the pid, padded, as a pid can be
+# as short as three digits once the numbers wrap)
+p6=$(printf '%06d' "$$")
+a=tst${p6}a
+b=tst${p6}b
+m=tst${p6}m
+cc=tst${p6}c
+l=tst${p6}l
+codes="$a $b $m $cc $l lm$p6 gn$p6 ${a:0:6}ja ${a:0:6}jb"
 cleanup_all() {
   for p in $fakes $other_pid; do kill "$p" 2>/dev/null; done
   for c in $codes; do
@@ -537,22 +540,22 @@ if wanted_any "$c_limit" "$c_gone"; then
 fi
 n=$c_limit
 if wanted "$n"; then
-  python3 "$tools/runner.py" run --root "$B2" --kit "$kit" --task sample-1 --arm P --code "lm$$" --token-var BENCH_TOKEN \
+  python3 "$tools/runner.py" run --root "$B2" --kit "$kit" --task sample-1 --arm P --code "lm$p6" --token-var BENCH_TOKEN \
     --upstream "http://127.0.0.1:1" --allow-http-upstream --max-seconds 60 >"$work/lm.out" 2>&1
   lmrc=$?
-  if [ "$lmrc" = 75 ] && grep -q '"resets_at": 1764600000' "$B2/results/lm$$/run.json" && grep -q '"usage limit"' "$B2/results/lm$$/run.json" &&
-    ! grep -q utilization "$B2/results/lm$$/stream.jsonl"; then
+  if [ "$lmrc" = 75 ] && grep -q '"resets_at": 1764600000' "$B2/results/lm$p6/run.json" && grep -q '"usage limit"' "$B2/results/lm$p6/run.json" &&
+    ! grep -q utilization "$B2/results/lm$p6/stream.jsonl"; then
     pass "$n"
   else
-    fail "$n" "exit $lmrc; $(cat "$B2/results/lm$$/run.json" "$work/lm.out" 2>&1)"
+    fail "$n" "exit $lmrc; $(cat "$B2/results/lm$p6/run.json" "$work/lm.out" 2>&1)"
   fi
 fi
 n=$c_gone
 if wanted "$n"; then
-  python3 "$tools/runner.py" run --root "$B2" --kit "$kit" --task sample-1 --arm P --code "gn$$" --token-var BENCH_TOKEN \
+  python3 "$tools/runner.py" run --root "$B2" --kit "$kit" --task sample-1 --arm P --code "gn$p6" --token-var BENCH_TOKEN \
     --upstream "http://127.0.0.1:1" --allow-http-upstream --max-seconds 60 >"$work/gn.out" 2>&1
   gnrc=$?
-  if [ "$gnrc" = 0 ] && grep -q '"no request"' "$B2/results/gn$$/run.json" && ! grep -q Traceback "$work/gn.out"; then pass "$n"; else fail "$n" "exit $gnrc; $(cat "$B2/results/gn$$/run.json" "$work/gn.out" 2>&1)"; fi
+  if [ "$gnrc" = 0 ] && grep -q '"no request"' "$B2/results/gn$p6/run.json" && ! grep -q Traceback "$work/gn.out"; then pass "$n"; else fail "$n" "exit $gnrc; $(cat "$B2/results/gn$p6/run.json" "$work/gn.out" 2>&1)"; fi
 fi
 
 n=$c_kitsetup
