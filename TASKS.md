@@ -545,7 +545,7 @@ Plan: docs/plans/step10.md, version 2 (1 December 2026), on claude/step9-compare
   - [x] 10b checked against the trial: T1 to T3 fixed here, Q4's answers (A86); nothing else in S1 to S15 changes.
   - [x] T1: the twelve placeholders of the client's sandbox, measured inside a run's sandbox, hidden in every arm's `.git/info/exclude` as files at the root only. T2: the desk's "nothing new done" read from the project's state (files and branch heads, by root as plain files), not from tool calls. T3: "tested" judges each command where it runs (the run's folder, a cd, git's -C), takes no sed or perl script for a path, and, found while fixing it, reads a redirect with its quotes, a python write by the file its command line names, and python's cache as no edit; the trial's five runs graded again all read tested.
   - [x] Commit A: `tests/bench/rule.json` (margin 4, veto 6, the 10 counted tasks, the cost ceiling 10 on output tokens, the caps 3,600 s and 300 requests); the verdict refusing a task the rule does not count; `grade.py result` (the verdict, the cost ratio, how it reads); the runner's caps from the rule; the schedule of 40 runs from a secret seed, sealed (`tests/bench/schedule.json.enc`, sha256 156c6f95...), both archives checked against their sha256 files.
-  - [ ] Tests and plants, the run as a user who is not root, the review and its one repair loop (A66), CI.
+  - [ ] Tests and plants, the run as a user who is not root, the review and its one repair loop (A66), CI. The review on 517cae5 (tree 8edbbf7), against 5cf2156, by two fresh reviewers (the code; commit A's contents, the records and the process), with the kit's and the schedule's plain text out of their reach by instruction: under way.
 
 ## Next
 
