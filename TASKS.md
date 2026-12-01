@@ -551,7 +551,9 @@ Plan: docs/plans/step10.md, version 2 (1 December 2026), on claude/step9-compare
   - [x] Every bench plant file on the loop's tree, every plant red for its reason: bench-runner 106 (52 of the import half; the live ones as root with the client 2.1.332, 1,211 s), bench-grade 100 (908 s, after one plant that named a line the repair split was fixed in cdc163e), bench-kit 52 (527 s). Tests on it: bench-runner 60 (28 by import), bench-grade 71, bench-kit 45, bench-relay 19, bench-project 8.
   - [x] The run as a user who is not root (ubuntu, in a clone it owns, started with `setsid` through `sudo -u`, shellcheck 0.11.0 on PATH) on 08e9af8 (cdc163e's code): validate 10 passed, 0 failed, 0 skipped (55 s); "tests: 42 of 42 files passed, 0 failed" (1,353 s).
   - [x] CI run 178 on the loop's head, 917a69a (tree ddd06b8), pushed without the skip marker: green, every job (the Linux job 1,303 s; the longest, plants part 7, the bench's plants, 1,566 s).
-- [ ] 10b.1 The series, in five batches of two tasks (eight runs), each started only on the owner's go after they read their usage (A86 (4)); the first go also confirms the batch plan in plain words. Each batch graded when it ends, its score lines by code committed and pushed (A87 (5)).
+- [ ] 10b.1 The series, in five batches of two tasks (eight runs). The owner's go on 1 December, asked what they meant: "All 40 runs, no stops", so the batches run back to back and stop only at a usage warning or limit (A86 (4)). Each batch graded when it ends, its score lines by code committed and pushed (A87 (5)), in docs/bench/series-sheet.jsonl.
+  - [x] Before the first run: setup opened the sealed schedule ("the schedule holds 40 runs", its sha256 as committed), the kit checked against its sha256 and by its checker ("kit: 13 tasks (10 counted, 2 reserves), 0 problems"), the selfcheck green against the session proxy's port.
+  - [ ] Batch 1, the schedule's runs 1 to 8: started 21:01 UTC, 1 December.
 
 ## Next
 
