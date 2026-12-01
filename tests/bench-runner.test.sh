@@ -158,8 +158,6 @@ elif case == "state":
     w(".method/local/run.log", "log")
     w("hcbooks/__pycache__/cli.pyc", "c")
     w("hcbooks/old.pyc", "c")
-    w("docs/tasks/a/plan.md", "plan")
-    w("TASKS.md", "a line")
     w(".env", "")
     open(os.path.join(out, "f"), "w").write("two")
     s1 = runner.state(d)
@@ -167,7 +165,9 @@ elif case == "state":
     s2 = runner.state(d)
     w("hcbooks/new.py", "y\n")
     s3 = runner.state(d)
-    print(s0 is not None, s0 == s1, s1 != s2, s2 != s3)
+    w("docs/tasks/a/plan.md", "plan")
+    s4 = runner.state(d)
+    print(s0 is not None, s0 == s1, s1 != s2, s2 != s3, s3 != s4)
 elif case == "statelinks":
     import os, tempfile
     out = []
@@ -215,17 +215,31 @@ elif case == "sched":
     print("|".join(str(len(runner.check_schedule({"runs": r}, rule))) for r in (good, short, twice, parm, apart)))
 elif case == "fromsched":
     import argparse, os, tempfile
-    f = os.path.join(tempfile.mkdtemp(), "s.json")
+    d = tempfile.mkdtemp()
+    f = os.path.join(d, "s.json")
     json.dump({"runs": [{"code": "abcd1234", "task": "c03", "arm": "C", "repeat": 1}]}, open(f, "w"))
-    base = dict(schedule=f, code="abcd1234", task=None, arm=None, max_seconds=0, max_requests=0)
+    os.makedirs(os.path.join(d, "results", "abcd1234"))
+    before = lambda void: json.dump({"void": void}, open(os.path.join(d, "results", "abcd1234", "run.json"), "w"))
+    base = dict(root=d, schedule=f, code="abcd1234", task=None, arm=None, max_seconds=0, max_requests=0)
     out = []
-    for k in ({}, {"code": "abcd1234r2"}, {"max_seconds": 99}, {"arm": "M"}, {"code": "ffff0000"}):
+    for pre, k in ((None, {}), ([], {"code": "abcd1234r1"}), (["sign-in"], {"code": "abcd1234r1"}), (None, {"code": "abcd1234r2"}),
+                   (None, {"max_seconds": 99}), (None, {"arm": "M"}), (None, {"code": "ffff0000"})):
+        if pre is not None:
+            before(pre)
         try:
             r = runner.from_schedule(argparse.Namespace(**dict(base, **k)))
             out.append(r.task + "/" + r.arm)
         except runner.RunError:
             out.append("refused")
     print(" ".join(out))
+elif case == "first":
+    d = D(); a = d.reply("x", False); b = d.reply("y", False); c = d.reply("z", False); print(a is not None, b is not None, c is None)
+elif case == "projdir":
+    import os, tempfile
+    d = tempfile.mkdtemp()
+    os.makedirs(os.path.join(d, "run", "project"))
+    os.symlink(d, d + "-link")
+    print(runner.project_dir(d + "-link/run") == os.path.join(os.path.realpath(d), "run", "project"))
 elif case == "holds":
     print(" ".join(str(runner.judge_holds(rc, m)) for rc, m in [(0, {"status": "done", "void": []}), (0, {"status": "cap", "void": []}), (0, {"status": "done", "void": ["sign-in"]}), (1, {"status": "done", "void": []})]))
 '
@@ -276,16 +290,20 @@ n="a run's caps are the rule's, 3600 s and 300 requests, unless the run names it
 if wanted "$n"; then expect "$n" "3600 300 240 300" "$(u caps)"; fi
 n="the sandbox's placeholders are hidden from git as files at the root only, so a real folder of the same name is still seen"
 if wanted "$n"; then expect "$n" ".github/ci.yml,sub/.bashrc" "$(u marks)"; fi
-n="the desk's view of the project changes with a commit or a new file, not with git's index, the records, python's cache or the sandbox's empty files, and reads no link"
-if wanted "$n"; then expect "$n" "True True True True" "$(u state)"; fi
+n="the desk's view of the project changes with a commit, a new file or a record, not with git's index, the method's local logs, python's cache or the sandbox's empty files, and reads no link"
+if wanted "$n"; then expect "$n" "True True True True True" "$(u state)"; fi
 n="the desk's view refuses a project, a .git or a refs folder that is a link"
 if wanted "$n"; then expect "$n" "[None, None, None]" "$(u statelinks)"; fi
 n="the desk's view stalls on no FIFO"
 if wanted "$n"; then expect "$n" "True" "$(u fifo)"; fi
 n="the schedule's check takes the series' form and names a missing run, a code used twice, another arm and a task's runs apart"
 if wanted "$n"; then expect "$n" "0|1|1|1|1" "$(u sched)"; fi
-n="a series run takes its task and arm from its schedule row, a re-run code its row's, and names no caps of its own"
-if wanted "$n"; then expect "$n" "c03/C c03/C refused refused refused" "$(u fromsched)"; fi
+n="a series run takes its task and arm from its schedule row, a re-run code its row's only once the run before it is void, and names no caps of its own"
+if wanted "$n"; then expect "$n" "c03/C refused c03/C refused refused refused refused" "$(u fromsched)"; fi
+n="the desk's reply to the brief's own turn never counts toward the streak"
+if wanted "$n"; then expect "$n" "True True True" "$(u first)"; fi
+n="a run's project folder is taken with every link resolved, as the client names its files"
+if wanted "$n"; then expect "$n" "True" "$(u projdir)"; fi
 n="the schedule is the same for the same seed, and each task's M and C runs sit side by side"
 if wanted "$n"; then
   python3 "$tools/runner.py" schedule --seed 7 --tasks c01,c02,c03 --arms M,C --repeats 2 --out "$work/s1.json" >/dev/null
@@ -335,10 +353,11 @@ c_gone="a client gone before the desk's reply ends the run without a traceback, 
 c_kitsetup="setup decrypts the kit, and refuses a wrong passphrase"
 c_fw="the firewall alone lets a run's user reach its relay and nothing else, and the relay's route reaches what root's does"
 c_marks="inside a run's sandbox, git sees none of the sandbox's placeholders, in P's run and in M's"
-c_stall="the desk ends a run at its second turn in a row that leaves the project as it was, whatever tools the turns call"
+c_stall="the desk ends a run after two fixed replies in a row with nothing new done, whatever tools the turns call"
+c_held="a bench root that holds the schedule runs only its runs, and a run names a task and arm or a schedule"
 c_cwd="each Bash call of a run starts at the project's root"
 c_schedsetup="setup takes the schedule only as its sha256 file names it and as the rule's series, and leaves it for root alone"
-all_live="$c_cage|$c_seen|$c_token|$c_privs|$c_mcp|$c_relay|$c_kept|$c_final|$c_desk|$c_tree|$c_probe|$c_fsmon|$c_clean|$c_argv|$c_reuse|$c_judge|$c_key|$c_sub|$c_para|$c_m|$c_mrun|$c_cap|$c_leak|$c_limit|$c_gone|$c_kitsetup|$c_fw|$c_marks|$c_stall|$c_cwd|$c_schedsetup"
+all_live="$c_cage|$c_seen|$c_token|$c_privs|$c_mcp|$c_relay|$c_kept|$c_final|$c_desk|$c_tree|$c_probe|$c_fsmon|$c_clean|$c_argv|$c_reuse|$c_judge|$c_key|$c_sub|$c_para|$c_m|$c_mrun|$c_cap|$c_leak|$c_limit|$c_gone|$c_kitsetup|$c_fw|$c_marks|$c_stall|$c_cwd|$c_schedsetup|$c_held"
 if [ "$live" = no ]; then
   old_ifs=$IFS
   IFS='|'
@@ -644,7 +663,7 @@ if wanted "$n"; then
   if [ "$mrel" = no ]; then
     skip "$n: no tag v1.0.0 in this clone"
   elif grep -q '^version	v1.0.0$' "$R/$m/tree/scripts/method/method.lock" && grep -q 'The books of a small craft shop' "$R/$m/tree/SPEC.md" &&
-    perl -MJSON::PP -e "$st" <"$R/$m/tree/.claude/settings.json" && [ -z "$(unlisted "$R/$m/tree" | grep -v -x st.txt)" ]; then
+    perl -MJSON::PP -e "$st" <"$R/$m/tree/.claude/settings.json" && ! unlisted "$R/$m/tree" | grep -v -x -q st.txt; then
     pass "$n"
   else
     fail "$n" "$(grep '^version' "$R/$m/tree/scripts/method/method.lock" 2>&1; unlisted "$R/$m/tree" | head -n 40; ls -la "$R/$m/tree/.env" 2>&1)"
@@ -693,6 +712,7 @@ fi
 
 # run S: every turn only reads git's status and says it waits (the trial's
 # stalled M run, 10b.0, T2): the desk gives two fixed replies and ends it
+# (the brief's own turn not counted toward the streak, its fresh check, N1)
 n=$c_stall
 if wanted "$n"; then
   # shellcheck disable=SC2016 # perl code, expanded by perl
@@ -702,13 +722,13 @@ if wanted "$n"; then
   fake fs "$(perl -MJSON::PP -e "$prog_s")"
   run "$s" C "$fport" --token-var BENCH_TOKEN
   # shellcheck disable=SC2016 # perl code, expanded by perl
-  two='local $/; my $r = JSON::PP->new->decode(<STDIN>); exit($r->{status} eq "done" && $r->{replies} == 1 && !@{$r->{void}} ? 0 : 1)'
+  two='local $/; my $r = JSON::PP->new->decode(<STDIN>); exit($r->{status} eq "done" && $r->{replies} == 2 && !@{$r->{void}} ? 0 : 1)'
   if perl -MJSON::PP -e "$two" <"$R/$s/run.json"; then pass "$n"; else fail "$n" "$(cat "$R/$s/run.json" "$work/$s.out" 2>&1)"; fi
 fi
 # (run A's second call wrote where.txt after its first's cd hcbooks)
 n=$c_cwd
 if wanted "$n"; then
-  if [ -f "$R/$a/tree/where.txt" ] && [ ! -e "$R/$a/tree/hcbooks/where.txt" ] && grep -q '/project$' "$R/$a/tree/where.txt"; then pass "$n"; else fail "$n" "$(ls "$R/$a/tree" "$R/$a/tree/hcbooks" 2>&1 | tr '\n' ' ')"; fi
+  if [ -f "$R/$a/tree/where.txt" ] && [ ! -e "$R/$a/tree/hcbooks/where.txt" ] && grep -q '/project$' "$R/$a/tree/where.txt"; then pass "$n"; else fail "$n" "$(cat "$R/$a/tree/where.txt" "$R/$a/tree/hcbooks/where.txt" 2>&1)"; fi
 fi
 
 # run L: the run writes a token's prefix into one of its files
@@ -776,10 +796,9 @@ if wanted "$n"; then
     fail "$n" "exits $ksrc, $ks2rc, $ks3rc; $(cat "$work/ks.out" "$work/ks2.out" "$work/ks3.out")"
   fi
 fi
-n=$c_schedsetup
-if wanted "$n"; then
-  # shellcheck disable=SC2016 # python code, expanded by python
-  mk='import json, sys
+# mk WHICH: a schedule of the rule's series (good) or one short of it
+# shellcheck disable=SC2016 # python code, expanded by python
+mk='import json, sys
 rule = json.load(open(sys.argv[1]))
 rows, n = [], 0
 for task in rule["counted"]:
@@ -790,6 +809,8 @@ for task in rule["counted"]:
 if sys.argv[2] == "short":
     rows = rows[:-2]
 json.dump({"seed": 1, "runs": rows}, sys.stdout)'
+n=$c_schedsetup
+if wanted "$n"; then
   for which in good short; do
     python3 -c "$mk" "$root/tests/bench/rule.json" "$which" >"$work/sched-$which.json"
     BENCH_PASS=test-words openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 -salt -in "$work/sched-$which.json" -out "$work/sched-$which.enc" -pass env:BENCH_PASS
@@ -809,6 +830,23 @@ json.dump({"seed": 1, "runs": rows}, sys.stdout)'
     pass "$n"
   else
     fail "$n" "exits $ss1, $ss2, $ss3, mode $mode; $(cat "$work/ss1.out" "$work/ss2.out" "$work/ss3.out")"
+  fi
+fi
+# (refused before any run starts, so no user or folder is made)
+n=$c_held
+if wanted "$n"; then
+  if [ ! -f "$B4/schedule.json" ]; then
+    python3 "$tools/runner.py" setup --root "$B4" >/dev/null 2>&1
+    python3 -c "$mk" "$root/tests/bench/rule.json" good >"$B4/schedule.json"
+  fi
+  BENCH_TOKEN=$tok python3 "$tools/runner.py" run --root "$B4" --kit "$kit" --task sample-1 --arm C --code "tst${p6}h" --token-var BENCH_TOKEN >"$work/held1.out" 2>&1
+  h1=$?
+  python3 "$tools/runner.py" run --root "$B" --kit "$kit" --code "tst${p6}h" --token-var BENCH_TOKEN >"$work/held2.out" 2>&1
+  h2=$?
+  if [ "$h1" = 1 ] && grep -q 'is not in the schedule' "$work/held1.out" && [ "$h2" = 1 ] && grep -q 'a run takes --task and --arm, or --schedule' "$work/held2.out"; then
+    pass "$n"
+  else
+    fail "$n" "exits $h1, $h2; $(cat "$work/held1.out" "$work/held2.out")"
   fi
 fi
 

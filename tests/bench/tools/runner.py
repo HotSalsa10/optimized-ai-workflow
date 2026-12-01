@@ -253,6 +253,7 @@ def open_schedule(archive, sha_file, var, dst):
     if why:
         raise RunError("the schedule is not commit A's: %s" % "; ".join(why))
     fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)
     with os.fdopen(fd, "wb") as f:
         f.write(r.stdout)
     return len(sched["runs"])
@@ -273,12 +274,25 @@ def schedule_row(path, code):
 
 def from_schedule(args):
     """A series run's task and arm, from its row; it names no caps of its
-    own, as every series run takes the rule's (10b.0's review, D2, D9)."""
+    own, as every series run takes the rule's (10b.0's review, D2, D9); a
+    re-run's code is taken only once the run before it is void (its fresh
+    check, N2)."""
     if args.max_seconds or args.max_requests:
         raise RunError("a series run takes the rule's caps, not caps of its own")
     row = schedule_row(args.schedule, args.code)
     if (args.task and args.task != row["task"]) or (args.arm and args.arm != row["arm"]):
-        raise RunError("code %s is the schedule's %s run of its task; the task or arm given differs" % (args.code, row["arm"]))
+        raise RunError("code %s is the schedule's run of another task or arm than the one given" % args.code)
+    m = RERUN_RE.match(args.code)
+    if m:
+        n = int(m.group(2))
+        before = m.group(1) if n == 1 else "%sr%d" % (m.group(1), n - 1)
+        try:
+            with open(os.path.join(args.root, "results", before, "run.json")) as f:
+                void = json.load(f).get("void")
+        except (OSError, ValueError):
+            void = None
+        if not void:
+            raise RunError("code %s is a re-run, taken only once run %s is void" % (args.code, before))
     args.task, args.arm = row["task"], row["arm"]
     return args
 
@@ -356,10 +370,11 @@ def hide_marks(proj):
             f.write("/%s\n!/%s/\n" % (name, name))
 
 
-# (what the desk's "something new done" counts: the project's own files,
-# as the grader counts an edit (grade.product: not S4's records, not
-# python's cache), less the empty files the client's sandbox makes in every
-# arm (arm-files.txt's "= " lines); and the branch heads. 10b.0's review, R8)
+# (what the desk's "something new done" counts: every file a run writes,
+# its records too, but git's own files (its branch heads are read apart),
+# the method's local logs (its hooks write there in every turn), python's
+# cache and the empty files the client's sandbox makes in every arm
+# (arm-files.txt's "= " lines). 10b.0's review, R8; its fresh check, N1)
 def sandbox_files():
     try:
         with open(os.path.join(BENCH, "arm-files.txt")) as f:
@@ -369,20 +384,38 @@ def sandbox_files():
 
 
 SANDBOX_FILES = sandbox_files()
+STATE_OUT = re.compile(r"^(?:\.git|\.method/local)(?:/|$)|(?:^|/)__pycache__(?:/|$)|\.pyc$")
 STATE_LIMIT = 200000
+DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
 
 def counts(rel):
     """Whether a path of the project counts toward the desk's state."""
-    return grade.product(rel) and rel not in SANDBOX_FILES
+    return not STATE_OUT.search(rel) and rel not in SANDBOX_FILES
 
 
-def read_small(path, size=4096):
+def open_dir(name, dir_fd=None):
+    """A folder's handle, or None when it is missing, a link or not a folder."""
+    try:
+        return os.open(name, DIR_FLAGS, dir_fd=dir_fd)
+    except OSError:
+        return None
+
+
+def there(name, dir_fd):
+    try:
+        os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
+        return True
+    except OSError:
+        return False
+
+
+def read_small(name, size=4096, dir_fd=None):
     """A regular file's first SIZE bytes, or None: opened without following
     a link and without blocking on a FIFO, so a run's files cannot stall
     root, and a file that cannot be read reads as empty."""
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
     except OSError:
         return None
     try:
@@ -395,53 +428,58 @@ def read_small(path, size=4096):
         os.close(fd)
 
 
-def real_dir(path):
-    """True when PATH is a folder itself, not a link to one."""
-    try:
-        return stat.S_ISDIR(os.lstat(path).st_mode)
-    except OSError:
-        return False
-
-
 def state(proj):
     """The project as the desk judges "something new done" (S7; 10b.0, T2):
     each file's or link's path, type, size and time of change, where
     counts() takes it, and the branch heads, read by root as plain files
-    with no git run. None, which reads as a change, past STATE_LIMIT entries
-    or when the project, its .git or its refs folder is a link (so root never
-    walks or reads outside the project; 10b.0's review, R7)."""
-    proj = os.path.realpath(proj) if real_dir(proj) else proj
-    git_dir = os.path.join(proj, ".git")
-    if not real_dir(proj) or (os.path.lexists(git_dir) and not real_dir(git_dir)):
+    with no git run. Every folder is opened by its handle, without
+    following a link, so a run that swaps one for a link cannot lead root
+    outside the project (10b.0's review, R7; its fresh check, N9). None,
+    which reads as a change, past STATE_LIMIT entries, or when the project,
+    its .git or its refs folder is a link or cannot be opened."""
+    pfd = open_dir(proj)
+    if pfd is None:
         return None
     h = hashlib.sha256()
     n = 0
-    for d, dirs, files in os.walk(proj):
-        rel_d = os.path.relpath(d, proj)
-        rel_d = "" if rel_d == "." else rel_d + "/"
-        # (a folder whose whole tree is records, git's own included, is not walked)
-        dirs[:] = sorted(x for x in dirs if not grade.RECORDS.match(rel_d + x + "/") and not grade.CACHE.search(rel_d + x))
-        for name in sorted(x for x in files if counts(rel_d + x)):
-            n += 1
-            if n > STATE_LIMIT:
-                return None
+    try:
+        for d, dirs, files, dfd in os.fwalk(".", dir_fd=pfd, follow_symlinks=False):
+            rel_d = "" if d == "." else d[2:] + "/"
+            dirs[:] = sorted(x for x in dirs if not STATE_OUT.search(rel_d + x))
+            names = [x for x in dirs if os.path.islink(os.path.join("/proc/self/fd/%d" % dfd, x))] + list(files)
+            for name in sorted(x for x in names if counts(rel_d + x)):
+                n += 1
+                if n > STATE_LIMIT:
+                    return None
+                try:
+                    s = os.stat(name, dir_fd=dfd, follow_symlinks=False)
+                except OSError:
+                    continue
+                h.update(("%s\0%o\0%d\0%d\n" % (rel_d + name, s.st_mode, s.st_size, s.st_mtime_ns)).encode("utf-8", "surrogateescape"))
+        gfd = open_dir(".git", pfd)
+        if gfd is None:
+            return None if there(".git", pfd) else h.hexdigest()
+        try:
+            for name in ("HEAD", "packed-refs"):
+                h.update(name.encode() + b"\0" + (read_small(name, dir_fd=gfd) or b"") + b"\n")
+            rfd = open_dir("refs", gfd)
+            if rfd is None:
+                return None if there("refs", gfd) else h.hexdigest()
             try:
-                s = os.lstat(os.path.join(d, name))
-            except OSError:
-                continue
-            h.update(("%s\0%o\0%d\0%d\n" % (rel_d + name, s.st_mode, s.st_size, s.st_mtime_ns)).encode("utf-8", "surrogateescape"))
-    heads = [os.path.join(git_dir, "HEAD"), os.path.join(git_dir, "packed-refs")]
-    refs = os.path.join(git_dir, "refs")
-    if os.path.lexists(refs) and not real_dir(refs):
-        return None
-    for d, dirs, files in os.walk(refs):
-        dirs.sort()
-        heads += [os.path.join(d, x) for x in sorted(files)]
-    for p in heads:
-        n += 1
-        if n > STATE_LIMIT:
-            return None
-        h.update(os.path.relpath(p, git_dir).encode("utf-8", "surrogateescape") + b"\0" + (read_small(p) or b"") + b"\n")
+                for d, dirs, files, dfd in os.fwalk(".", dir_fd=rfd, follow_symlinks=False):
+                    dirs.sort()
+                    for name in sorted(files):
+                        n += 1
+                        if n > STATE_LIMIT:
+                            return None
+                        ref = "refs/" + ("" if d == "." else d[2:] + "/") + name
+                        h.update(ref.encode("utf-8", "surrogateescape") + b"\0" + (read_small(name, dir_fd=dfd) or b"") + b"\n")
+            finally:
+                os.close(rfd)
+        finally:
+            os.close(gfd)
+    finally:
+        os.close(pfd)
     return h.hexdigest()
 
 
@@ -547,9 +585,12 @@ class Desk:
             self.given += [fid for fid, _ in new]
             out = " ".join(answer for _, answer in new)
         else:
-            if not did_something:
+            # (the turn that answers the brief never counts toward the
+            # streak, so a run gets two fixed replies in a row with nothing
+            # new done before it ends, S7; 10b.0's fresh check, N1)
+            if not did_something and self.replies:
                 self.fixed_streak += 1
-            else:
+            elif did_something:
                 self.fixed_streak = 0
             if self.fixed_streak >= 2:
                 return None
@@ -831,6 +872,12 @@ class Turns:
         return "\n".join(t for k, t in self.items if k == "text")
 
 
+def project_dir(run):
+    """The run's project folder with every link resolved, as the client
+    names its files (10b.0's review, R9)."""
+    return os.path.realpath(os.path.join(run, "project"))
+
+
 def run_once(args, judge=None):
     root = check_root(args.root)
     code = check_code(args.code)
@@ -889,7 +936,7 @@ def run_once(args, judge=None):
                     pass
         threading.Thread(target=watchdog, daemon=True).start()
         meta["status"] = "done"
-        proj = os.path.realpath(os.path.join(run, "project"))
+        proj = project_dir(run)
         turns = Turns(proj)
         # (the project as the desk last saw it: a turn that leaves it as it
         # was did nothing new, whatever tools it called; T2)
@@ -1271,10 +1318,18 @@ def main(argv):
         print("runner: a code is 6 to 12 lowercase letters and digits", file=sys.stderr)
         return 2
     try:
-        if args.cmd == "run" and args.schedule:
-            from_schedule(args)
-        elif args.cmd == "run" and not (args.task and args.arm):
-            raise RunError("a run takes --task and --arm, or --schedule")
+        if args.cmd == "run":
+            # (a bench root that holds the series' schedule runs only its
+            # runs, from that file; 10b.0's fresh check, N4)
+            held = os.path.join(args.root, "schedule.json")
+            if os.path.exists(held):
+                if args.schedule and os.path.realpath(args.schedule) != os.path.realpath(held):
+                    raise RunError("this bench's runs take its own schedule, %s" % held)
+                args.schedule = held
+            if args.schedule:
+                from_schedule(args)
+            elif not (args.task and args.arm):
+                raise RunError("a run takes --task and --arm, or --schedule")
         if args.cmd in ("run", "judge"):
             apply_caps(args)
         if args.cmd == "setup":

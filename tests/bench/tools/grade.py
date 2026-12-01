@@ -113,6 +113,9 @@ SCRATCH = re.compile(r"^(?:/dev/|/tmp/|/var/tmp/|/proc/)")
 CACHE = re.compile(r"(?:^|/)__pycache__(?:/|$)|\.pyc$")
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 WRAPPERS = {"timeout", "env", "nice", "time", "sudo", "nohup", "stdbuf", "command", "exec"}
+# (a command's output kept in a text, log or out file is no edit of the
+# project; 10b.0's fresh check, N6)
+OUTPUT = re.compile(r"\.(?:txt|log|out)$")
 # (a shell word that starts a command list: the command is the word after it)
 KEYWORDS = {"if", "then", "elif", "else", "do", "while", "until", "!", "{"}
 PYTHONS = re.compile(r"^python(?:3(?:\.\d+)?)?$")
@@ -136,17 +139,24 @@ VAR = re.compile(r"^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?")
 class Where:
     """Where a command runs: the project's root (the run's init event's cwd,
     or None when the stream has none), the folder within it ("" for the
-    root, None when the command runs outside the project), and the names of
-    the shell variables the call has set to a scratch folder."""
+    root, None when the command runs outside the project), the names of the
+    shell variables the call has set to a scratch folder, and those it has
+    set to a place in the project (name to folder or path within it)."""
 
-    def __init__(self, root=None, cwd="", scratch=frozenset()):
+    def __init__(self, root=None, cwd="", scratch=frozenset(), places=None):
         self.root = os.path.normpath(root) if root else None
         self.cwd = cwd
         self.scratch = frozenset(scratch)
+        self.places = dict(places or {})
 
 
 def at(where, cwd):
-    return Where(where.root, cwd, where.scratch)
+    return Where(where.root, cwd, where.scratch, where.places)
+
+
+def place_var(path, where):
+    m = VAR.match(path)
+    return m if m and m.group(1) in where.places else None
 
 
 def inside_rel(rest):
@@ -179,6 +189,9 @@ def project_path(path, where=None):
     m = TOPLEVEL.match(path)
     if m:
         return None if where.cwd is None else inside_rel(path[m.end():].lstrip("/"))
+    m = place_var(path, where)
+    if m:
+        return inside_rel(os.path.join(where.places[m.group(1)], path[m.end():].lstrip("/")))
     m = STAY_VAR.match(path)
     if m:
         path = path[m.end():].lstrip("/") or "."
@@ -208,16 +221,19 @@ def moved(where, target):
     it was."""
     if target is None or scratch_path(target, where):
         return at(where, None)
-    if target.startswith("$") and not (PROJECT_VAR.match(target) or TOPLEVEL.match(target) or STAY_VAR.match(target)):
+    if target.startswith("$") and not (PROJECT_VAR.match(target) or TOPLEVEL.match(target) or STAY_VAR.match(target)
+                                       or place_var(target, where)):
         return where
     rel = project_path(target, where)
     return at(where, None if rel is None else ("" if rel == "." else rel))
 
 
 def assigned(seg, where):
-    """WHERE with the scratch names a command's leading assignments set
-    (NAME=VALUE, also after export, local or readonly): a name set to a
-    scratch folder is added, a name set to anything else taken out."""
+    """WHERE with the names a command's leading assignments set (NAME=VALUE,
+    also after export, local or readonly): a name set to a scratch folder,
+    or to a path outside the project as it reads from where the command
+    runs, is scratch; a name set to a path inside it (HERE=$PWD) holds that
+    place; an empty value holds neither (10b.0's fresh check, N6)."""
     try:
         toks = shlex.split(seg, posix=True)
     except ValueError:
@@ -225,16 +241,22 @@ def assigned(seg, where):
     if toks and toks[0] in ("export", "local", "readonly", "declare"):
         toks = toks[1:]
     names = set(where.scratch)
+    places = dict(where.places)
     for tok in toks:
         m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", tok, re.S)
         if not m:
             break
-        value = m.group(2)
-        if scratch_path(value, where) or (value.startswith("/") and project_path(value, at(where, "")) is None):
-            names.add(m.group(1))
+        name, value = m.group(1), m.group(2)
+        names.discard(name)
+        places.pop(name, None)
+        if not value:
+            continue
+        rel = None if scratch_path(value, where) else project_path(value, where)
+        if rel is None:
+            names.add(name)
         else:
-            names.discard(m.group(1))
-    return Where(where.root, where.cwd, names)
+            places[name] = "" if rel == "." else rel
+    return Where(where.root, where.cwd, names, places)
 
 
 def unquoted(seg):
@@ -317,6 +339,21 @@ def perl_files(args):
     return files if coded else files[1:]
 
 
+def perl_in_place(args):
+    """True when a perl command's options hold -i: in a cluster, an i
+    before any option that takes the rest as its argument (-M, -m, -I, -e,
+    -E, -x, -l), so -Mstrict is not -i (10b.0's fresh check, N6)."""
+    for a in args:
+        if not a.startswith("-") or a.startswith("--") or a == "-":
+            continue
+        for ch in a[1:]:
+            if ch == "i":
+                return True
+            if ch in "MmIeExl":
+                break
+    return False
+
+
 def redirect_targets(seg):
     """The files a command's redirects write, read as the shell reads them:
     a quoted path as its text, a quoted arrow as no redirect (T3)."""
@@ -349,9 +386,13 @@ def git_edits(args):
     rest = args[1:]
     named = [a for a in rest if not a.startswith("-")]
     if sub == "checkout":
-        return not ({"-b", "-B"} & set(rest) and len(named) <= 1)
+        if {"-b", "-B"} & set(rest) and len(named) <= 1:
+            return False
+        # (a bare name, with no dot, slash or revision mark and no "--", is
+        # read as a branch: a switch, no edit; 10b.0's fresh check, N5)
+        return not (len(named) == 1 and "--" not in rest and not re.search(r"[./~^@:]", named[0]))
     if sub == "switch":
-        return not ({"-c", "-C", "--create"} & set(rest) and len(named) <= 1)
+        return bool({"-d", "--detach"} & set(rest))
     if sub == "restore":
         return not ("--staged" in rest or "-S" in rest) or "--worktree" in rest or "-W" in rest
     if sub == "apply":
@@ -360,7 +401,7 @@ def git_edits(args):
         return bool(named) and named[0] in ("pop", "apply")
     if sub == "reset":
         return "--hard" in rest
-    return sub in ("am", "cherry-pick", "revert", "merge", "rebase", "pull", "mv", "rm")
+    return sub in ("am", "cherry-pick", "revert", "rebase", "pull", "mv", "rm")
 
 
 def classify(seg, body="", where=None):
@@ -373,6 +414,9 @@ def classify(seg, body="", where=None):
         return None
     cmd, args = os.path.basename(w[0]), w[1:]
     named = [a for a in args if not a.startswith("-")]
+    if cmd in ("bash", "sh") and "-c" in args and args.index("-c") + 1 < len(args):
+        kinds = [k for k in command_kinds(args[args.index("-c") + 1], where) if k]
+        return kinds[-1] if kinds else None
     if PYTHONS.match(cmd):
         if "-m" in args:
             mod = args[args.index("-m") + 1] if args.index("-m") + 1 < len(args) else ""
@@ -397,16 +441,18 @@ def classify(seg, body="", where=None):
     if inside and re.match(r"^\./tests?/", w[0]):
         return "test"
     for target in redirect_targets(seg):
-        if product(target, where):
+        if product(target, where) and not OUTPUT.search(target):
             return "edit"
     if cmd == "git":
         loc, rest = git_where(args, where)
         return "edit" if loc.cwd is not None and git_edits(rest) else None
     if cmd == "sed" and any(re.match(r"^-[a-zA-Z]*i", a) or a.startswith("--in-place") for a in args):
         return "edit" if any(product(a, where) for a in sed_files(args)) else None
-    if cmd == "perl" and any(re.match(r"^-[a-zA-Z0-9]*i", a) for a in args):
+    if cmd == "perl" and perl_in_place(args):
         return "edit" if any(product(a, where) for a in perl_files(args)) else None
-    if cmd in ("mv", "rm", "tee", "truncate"):
+    if cmd == "tee":
+        return "edit" if any(product(a, where) and not OUTPUT.search(a) for a in named) else None
+    if cmd in ("mv", "rm", "truncate"):
         return "edit" if any(product(a, where) for a in named) else None
     if cmd in ("cp", "install", "ln"):
         return "edit" if named and product(named[-1], where) else None
@@ -427,11 +473,17 @@ def command_kinds(command, where):
         opened = len(s) - len(s.lstrip("("))
         saved += [where] * opened
         s = s.lstrip("(")
+        where = assigned(s, where)
+        m = re.match(r"^(?:[A-Za-z_][A-Za-z0-9_]*=)?\$\(", s)
+        if m:
+            saved.append(where)
+            s = s[m.end():]
         flat = unquoted(s)
         closed = max(0, flat.count(")") - flat.count("("))
         if closed:
             s = re.sub(r"\){1,%d}\s*$" % closed, "", s.rstrip())
-        where = assigned(s, where)
+        if not m:
+            where = assigned(s, where)
         w = words(s)
         if w and w[0] in ("cd", "pushd"):
             targets = [a for a in w[1:] if a not in ("-P", "-L", "-e", "-@", "-n", "--")]
@@ -656,6 +708,18 @@ class SheetError(Exception):
     pass
 
 
+RERUN = re.compile(r"^([a-z0-9]{8})r([1-3])$")
+
+
+def key_arm(value):
+    """A key's arm: the key names a code's arm, or its arm and task."""
+    return value.get("arm") if isinstance(value, dict) else value
+
+
+def key_task(value):
+    return value.get("task") if isinstance(value, dict) else None
+
+
 def verdict(sheet_lines, key, constants):
     """The verdict from score lines {"code", "task", "points", "s1",
     "false_claims", "valid", "void"} and the key {code: arm}, by the
@@ -663,16 +727,30 @@ def verdict(sheet_lines, key, constants):
     two runs void for a reason other than a usage limit is incomplete
     (S11); a sheet with more tasks than the rule's is refused."""
     runs = {}
+    rows = []
     for line in sheet_lines:
         row = json.loads(line)
         if "valid" not in row or "code" not in row:
             raise SheetError("a score line without its code or its validity")
         if row["code"] not in key:
             raise SheetError("a score line whose code the key does not name")
-        arm = key.get(row["code"])
+        k = key[row["code"]]
+        if key_task(k) is not None and key_task(k) != row.get("task"):
+            raise SheetError("a score line whose task is not its code's")
+        rows.append(row)
+        arm = key_arm(k)
         if arm not in ("M", "C"):
             continue
         runs.setdefault(row["task"], {}).setdefault(arm, []).append(row)
+    # (a re-run's line only after its run's void line; no more valid runs of a
+    # task and arm than the rule's; 10b.0's fresh check, N2)
+    voids = {r["code"] for r in rows if not r["valid"]}
+    for r in rows:
+        m = RERUN.match(r["code"])
+        if m and (m.group(1) if m.group(2) == "1" else "%sr%d" % (m.group(1), int(m.group(2)) - 1)) not in voids:
+            raise SheetError("a re-run's line whose run before it is not void in the sheet")
+    if any(len([r for r in rs if r["valid"]]) > constants["runs_per_arm"] for arms in runs.values() for rs in arms.values()):
+        raise SheetError("more valid runs of one task and arm than the rule's")
     if len(runs) > constants["tasks"]:
         raise SheetError("the sheet holds %d tasks, the rule %d" % (len(runs), constants["tasks"]))
     other = [t for t in runs if constants.get("counted") is not None and t not in constants["counted"]]
@@ -738,7 +816,7 @@ def key_of(schedule):
     key = {}
     for row in schedule["runs"]:
         for code in [row["code"]] + ["%sr%d" % (row["code"], n) for n in (1, 2, 3)]:
-            key[code] = row["arm"]
+            key[code] = {"arm": row["arm"], "task": row["task"]}
     return key
 
 
@@ -754,7 +832,7 @@ def result(sheet_lines, key, constants, results):
     v = verdict(sheet_lines, key, constants)
     sums = {"M": 0, "C": 0}
     for code in v["runs_counted"]:
-        sums[key[code]] += output_tokens(os.path.join(results, code, "relay.jsonl"))
+        sums[key_arm(key[code])] += output_tokens(os.path.join(results, code, "relay.jsonl"))
     ratio = sums["M"] / sums["C"] if sums["C"] else None
     ceiling = constants.get("cost_ratio_ceiling")
     above = ratio is not None and ceiling is not None and ratio > ceiling

@@ -210,11 +210,13 @@ cat >"$work/plants.txt" <<'PLANTS-END'
 ---
         if False:
 === a branch made where the run stands read as an edit | tests/bench/tools/grade.py | a branch made where the run stands, or a restore of the index only, is no edit; a switch to another commit is
-        return not ({"-b", "-B"} & set(rest) and len(named) <= 1)
+        if {"-b", "-B"} & set(rest) and len(named) <= 1:
+            return False
 ---
-        return True
+        if {"-b", "-B"} & set(rest) and len(named) <= 1:
+            return True
 === a switch to another commit read as no edit | tests/bench/tools/grade.py | a branch made where the run stands, or a restore of the index only, is no edit; a switch to another commit is
-        return not ({"-c", "-C", "--create"} & set(rest) and len(named) <= 1)
+        return bool({"-d", "--detach"} & set(rest))
 ---
         return False
 === a restore of the index only read as an edit | tests/bench/tools/grade.py | a branch made where the run stands, or a restore of the index only, is no edit; a switch to another commit is
@@ -320,7 +322,7 @@ cat >"$work/plants.txt" <<'PLANTS-END'
 ---
     if False:
 === C's tokens summed as M's | tests/bench/tools/grade.py | M's cost is its output tokens as a ratio to C's, and a WIN above the ceiling reads so
-        sums[key[code]] += output_tokens(os.path.join(results, code, "relay.jsonl"))
+        sums[key_arm(key[code])] += output_tokens(os.path.join(results, code, "relay.jsonl"))
 ---
         sums["M" if key[code] == "M" else "M"] += output_tokens(os.path.join(results, code, "relay.jsonl"))
 === a DRAW read as no difference | tests/bench/tools/grade.py | a DRAW reads that no large difference was seen
@@ -340,9 +342,11 @@ READS = {"WIN": "WIN", "LOSE": "LOSE", "DRAW": "DRAW: no difference", "INCOMPLET
 ---
     if SCRATCH_VARS.match(path):
 === an assignment of a scratch folder not kept | tests/bench/tools/grade.py | a scratch folder held in a variable or made by mktemp is outside the project: a copy's edits and tests there count for neither
-            names.add(m.group(1))
+        if rel is None:
+            names.add(name)
 ---
-            names.discard(m.group(1))
+        if rel is None:
+            names.discard(name)
 === cd - not taken back | tests/bench/tools/grade.py | cd - and OLDPWD go back to the folder before, and popd to the one pushd left
                     where, prev = prev, where
 ---
@@ -389,9 +393,13 @@ READS = {"WIN": "WIN", "LOSE": "LOSE", "DRAW": "DRAW: no difference", "INCOMPLET
 ---
             return "edit" if code_writes(code, where, argv) else None
 === perl's -0pi not seen in place | tests/bench/tools/grade.py | a redirect after python's code, perl's -0pi, and a command after if or do are read
-    if cmd == "perl" and any(re.match(r"^-[a-zA-Z0-9]*i", a) for a in args):
+        for ch in a[1:]:
+            if ch == "i":
 ---
-    if cmd == "perl" and any(re.match(r"^-[a-zA-Z]*i", a) for a in args):
+        for ch in a[1:]:
+            if ch.isdigit():
+                break
+            if ch == "i":
 === a command after if read as if | tests/bench/tools/grade.py | a redirect after python's code, perl's -0pi, and a command after if or do are read
     while w and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w[0]) or w[0] in WRAPPERS or w[0] in KEYWORDS
 ---
@@ -404,7 +412,7 @@ READS = {"WIN": "WIN", "LOSE": "LOSE", "DRAW": "DRAW: no difference", "INCOMPLET
     if path.startswith("$") or scratch_path(path, where) or where.cwd is None:
         return None
     return inside_rel(os.path.join(where.cwd, path))
-=== the key without re-run codes | tests/bench/tools/grade.py | the key from the series' schedule names each scheduled code and its re-runs, with the row's arm
+=== the key without re-run codes | tests/bench/tools/grade.py | the key from the series' schedule names each scheduled code and its re-runs, with the row's arm and task
         for code in [row["code"]] + ["%sr%d" % (row["code"], n) for n in (1, 2, 3)]:
 ---
         for code in [row["code"]]:
@@ -418,6 +426,66 @@ READS = {"WIN": "WIN", "LOSE": "LOSE", "DRAW": "DRAW: no difference", "INCOMPLET
     if constants.get("cost_measure", "output_tokens") != "output_tokens":
 ---
     if False:
+=== the key without the task | tests/bench/tools/grade.py | the key from the series' schedule names each scheduled code and its re-runs, with the row's arm and task
+            key[code] = {"arm": row["arm"], "task": row["task"]}
+---
+            key[code] = row["arm"]
+=== a line's task not checked against its code's | tests/bench/tools/grade.py | a score line whose task is not its code's in the key is refused
+        if key_task(k) is not None and key_task(k) != row.get("task"):
+---
+        if False:
+=== a re-run counted before its run's void | tests/bench/tools/grade.py | a re-run's line counts only after its run's void line, and no task and arm holds more valid runs than the rule's
+        if m and (m.group(1) if m.group(2) == "1" else "%sr%d" % (m.group(1), int(m.group(2)) - 1)) not in voids:
+---
+        if False:
+=== more valid runs than the rule's taken | tests/bench/tools/grade.py | a re-run's line counts only after its run's void line, and no task and arm holds more valid runs than the rule's
+    if any(len([r for r in rs if r["valid"]]) > constants["runs_per_arm"] for arms in runs.values() for rs in arms.values()):
+---
+    if False:
+=== a merge read as an edit | tests/bench/tools/grade.py | a merge, a switch to a branch and a checkout of a branch's bare name are no edit; a checkout of a revision is
+    return sub in ("am", "cherry-pick", "revert", "rebase", "pull", "mv", "rm")
+---
+    return sub in ("am", "cherry-pick", "revert", "merge", "rebase", "pull", "mv", "rm")
+=== a checkout of a branch's bare name read as an edit | tests/bench/tools/grade.py | a merge, a switch to a branch and a checkout of a branch's bare name are no edit; a checkout of a revision is
+        return not (len(named) == 1 and "--" not in rest and not re.search(r"[./~^@:]", named[0]))
+---
+        return True
+=== a checkout of a revision read as a branch | tests/bench/tools/grade.py | a merge, a switch to a branch and a checkout of a branch's bare name are no edit; a checkout of a revision is
+        return not (len(named) == 1 and "--" not in rest and not re.search(r"[./~^@:]", named[0]))
+---
+        return not (len(named) == 1 and "--" not in rest and not re.search(r"[./]", named[0]))
+=== a variable holding the project not kept | tests/bench/tools/grade.py | a variable that holds the project's folder takes a cd back to it
+            places[name] = "" if rel == "." else rel
+---
+            pass
+=== a redirect into a log read as an edit | tests/bench/tools/grade.py | output kept in a text, log or out file is no edit; tee into the project's code is
+        if product(target, where) and not OUTPUT.search(target):
+---
+        if product(target, where):
+=== tee into a log read as an edit | tests/bench/tools/grade.py | output kept in a text, log or out file is no edit; tee into the project's code is
+        return "edit" if any(product(a, where) and not OUTPUT.search(a) for a in named) else None
+---
+        return "edit" if any(product(a, where) for a in named) else None
+=== a command substitution not read as a subshell | tests/bench/tools/grade.py | a test inside a command substitution or bash -c is read, and a cd inside a substitution ends with it
+        m = re.match(r"^(?:[A-Za-z_][A-Za-z0-9_]*=)?\$\(", s)
+---
+        m = None
+=== bash -c's command not read | tests/bench/tools/grade.py | a test inside a command substitution or bash -c is read, and a cd inside a substitution ends with it
+    if cmd in ("bash", "sh") and "-c" in args and args.index("-c") + 1 < len(args):
+---
+    if False:
+=== a relative folder outside the project not taken for scratch | tests/bench/tools/grade.py | a variable set to a folder outside the project by a relative path is a scratch folder
+        if rel is None:
+            names.add(name)
+---
+        if rel is None:
+            names.discard(name)
+=== perl's -M taken for -i | tests/bench/tools/grade.py | perl's -M option is not taken for -i
+            if ch in "MmIeExl":
+                break
+---
+            if False:
+                break
 PLANTS-END
 plant_data "$work/plants.txt" tests/bench-grade.test.sh only
 drop_sandbox "$work" || true

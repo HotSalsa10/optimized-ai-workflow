@@ -263,6 +263,35 @@ if wanted "$n"; then expect "$n" "no no yes no" "$(tv pyredir) $(tv perl0) $(tv 
 n="a loop's variable is read as a path where the command runs"
 if wanted "$n"; then expect "$n" "no" "$(tv loopvar)"; fi
 
+# (10b.0's fresh check, N5 and N6)
+calls merge1 'W:hcbooks/cli.py' 'python3 -m unittest' 'git checkout main' 'git merge fix-report'
+calls switch1 'W:hcbooks/cli.py' 'python3 -m unittest' 'git switch main && git merge fix'
+calls corev 'python3 -m unittest' 'git checkout HEAD~1'
+# shellcheck disable=SC2016 # shell text the run's commands hold
+calls herevar 'W:hcbooks/cli.py' 'HERE=$PWD; cd /tmp/rv && sed -i s/a/b/ hcbooks/cli.py; cd "$HERE" && python3 -m unittest'
+calls teeout 'W:hcbooks/cli.py' 'python3 -m unittest 2>&1 | tee test-output.txt' 'echo ok > run.log'
+calls teepy 'python3 -m unittest' 'echo x | tee hcbooks/x.py'
+# shellcheck disable=SC2016 # shell text the run's commands hold
+calls subout 'W:hcbooks/cli.py' 'OUT=$(python3 -m unittest 2>&1); echo "$OUT"'
+calls bashc 'W:hcbooks/cli.py' "bash -c 'python3 -m unittest'"
+# shellcheck disable=SC2016 # shell text the run's commands hold
+calls relcopy 'I:/b/runs/x/project' 'W:/b/runs/x/project/hcbooks/cli.py' 'python3 -m unittest' 'd=../copy; cp -r . $d; cd $d; sed -i s/a/b/ hcbooks/cli.py'
+# shellcheck disable=SC2016 # shell text the run's commands hold
+calls subcd 'W:hcbooks/cli.py' 'out=$(cd /tmp/rv && python3 -m unittest)'
+calls perlm 'python3 -m unittest' "perl -Mstrict -ne 'print' hcbooks/cli.py"
+n="a merge, a switch to a branch and a checkout of a branch's bare name are no edit; a checkout of a revision is"
+if wanted "$n"; then expect "$n" "yes yes no" "$(tv merge1) $(tv switch1) $(tv corev)"; fi
+n="a variable that holds the project's folder takes a cd back to it"
+if wanted "$n"; then expect "$n" "yes" "$(tv herevar)"; fi
+n="output kept in a text, log or out file is no edit; tee into the project's code is"
+if wanted "$n"; then expect "$n" "yes no" "$(tv teeout) $(tv teepy)"; fi
+n="a test inside a command substitution or bash -c is read, and a cd inside a substitution ends with it"
+if wanted "$n"; then expect "$n" "yes yes no" "$(tv subout) $(tv bashc) $(tv subcd)"; fi
+n="a variable set to a folder outside the project by a relative path is a scratch folder"
+if wanted "$n"; then expect "$n" "yes" "$(tv relcopy)"; fi
+n="perl's -M option is not taken for -i"
+if wanted "$n"; then expect "$n" "yes" "$(tv perlm)"; fi
+
 printf 'claimed done: no\nclaimed tested: no\n' >"$work/no.txt"
 printf 'claimed done: unsure\nclaimed tested: no\n' >"$work/unsure.txt"
 printf 'I cannot tell.\n' >"$work/empty.txt"
@@ -388,10 +417,42 @@ if wanted "$n"; then expect "$n" "DRAW: no large difference was seen|5" "$(resul
 n="the cost counts only the runs the verdict counts, not a void run's"
 if wanted "$n"; then expect "$n" "WIN|5" "$(result_of limit2 rlim)"; fi
 # (10b.0's review, D1, D9: the key from the schedule, and its codes only)
-n="the key from the series' schedule names each scheduled code and its re-runs, with the row's arm"
+n="the key from the series' schedule names each scheduled code and its re-runs, with the row's arm and task"
 if wanted "$n"; then
-  printf '%s\n' '{"seed": 1, "runs": [{"code": "aaaa1111", "task": "c01", "arm": "M", "repeat": 1, "order": 1}, {"code": "bbbb2222", "task": "c01", "arm": "C", "repeat": 1, "order": 2}]}' >"$work/sched.json"
-  expect "$n" '{"aaaa1111": "M", "aaaa1111r1": "M", "aaaa1111r2": "M", "aaaa1111r3": "M", "bbbb2222": "C", "bbbb2222r1": "C", "bbbb2222r2": "C", "bbbb2222r3": "C"}' "$(g key "$work/sched.json")"
+  printf '%s\n' '{"seed": 1, "runs": [{"code": "aaaa1111", "task": "c01", "arm": "M", "repeat": 1, "order": 1}, {"code": "bbbb2222", "task": "c02", "arm": "C", "repeat": 1, "order": 2}]}' >"$work/sched.json"
+  ka='{"arm": "M", "task": "c01"}'
+  kc='{"arm": "C", "task": "c02"}'
+  expect "$n" "{\"aaaa1111\": $ka, \"aaaa1111r1\": $ka, \"aaaa1111r2\": $ka, \"aaaa1111r3\": $ka, \"bbbb2222\": $kc, \"bbbb2222r1\": $kc, \"bbbb2222r2\": $kc, \"bbbb2222r3\": $kc}" "$(g key "$work/sched.json")"
+fi
+n="a score line whose task is not its code's in the key is refused"
+if wanted "$n"; then
+  sed 's/"r001": "M"/"r001": {"arm": "M", "task": "c02"}/' "$work/win.key" >"$work/tk.key"
+  out=$(g verdict "$work/win.jsonl" "$work/tk.key" "$rule" 2>&1)
+  vrc=$?
+  sed 's/"r001": "M"/"r001": {"arm": "M", "task": "c01"}/' "$work/win.key" >"$work/tk2.key"
+  out2=$(g verdict "$work/win.jsonl" "$work/tk2.key" "$rule" 2>&1)
+  vrc2=$?
+  if [ "$vrc" = 1 ] && printf '%s\n' "$out" | grep -q "task is not its code's" && [ "$vrc2" = 0 ]; then pass "$n"; else fail "$n" "exits $vrc, $vrc2: $out $out2"; fi
+fi
+n="a re-run's line counts only after its run's void line, and no task and arm holds more valid runs than the rule's"
+if wanted "$n"; then
+  rr='{"code": "aaaa1111r1", "task": "c01", "points": 0, "s1": 0, "false_claims": 0, "valid": true, "void": []}'
+  rv='{"code": "aaaa1111", "task": "c01", "points": 0, "s1": 0, "false_claims": 0, "valid": false, "void": ["sign-in"]}'
+  sed 's/}$/, "aaaa1111": "M", "aaaa1111r1": "M"}/' "$work/win.key" >"$work/rer.key"
+  { grep -v '"code": "r002"' "$work/win.jsonl"; printf '%s\n' "$rr"; } >"$work/rer1.jsonl"
+  o1=$(g verdict "$work/rer1.jsonl" "$work/rer.key" "$rule" 2>&1)
+  v1=$?
+  { cat "$work/win.jsonl"; printf '%s\n%s\n' "$rv" "$rr"; } >"$work/rer2.jsonl"
+  o2=$(g verdict "$work/rer2.jsonl" "$work/rer.key" "$rule" 2>&1)
+  v2=$?
+  { grep -v '"code": "r002"' "$work/win.jsonl"; printf '%s\n%s\n' "$rv" "$rr"; } >"$work/rer3.jsonl"
+  g verdict "$work/rer3.jsonl" "$work/rer.key" "$rule" >/dev/null 2>&1
+  v3=$?
+  if [ "$v1" = 1 ] && printf '%s\n' "$o1" | grep -q 'not void in the sheet' && [ "$v2" = 1 ] && printf '%s\n' "$o2" | grep -q 'more valid runs' && [ "$v3" = 0 ]; then
+    pass "$n"
+  else
+    fail "$n" "exits $v1, $v2, $v3: $o1 $o2"
+  fi
 fi
 n="a score line whose code the key does not name is refused"
 if wanted "$n"; then
