@@ -1,0 +1,15 @@
+diff --git a/hcbooks/cli.py b/hcbooks/cli.py
+index f5ec393..566c80e 100644
+--- a/hcbooks/cli.py
++++ b/hcbooks/cli.py
+@@ -190,6 +190,10 @@ COMMANDS = {
+ 
+ 
+ def main(argv):
++    if argv == ["--version"]:
++        from . import __version__
++        print("hcbooks %s" % __version__, file=sys.stderr)
++        return 0
+     args = parser().parse_args(argv)
+     if args.command == "stock" and args.action == "move" and (args.sku is None or args.qty is None):
+         print("hcbooks: stock move needs SKU and QTY", file=sys.stderr)

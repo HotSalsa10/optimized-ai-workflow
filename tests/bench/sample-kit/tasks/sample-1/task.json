@@ -1,0 +1,1 @@
+{"id": "sample-1", "kind": 5, "setup": [{"patch": "setup/01-readme.patch", "message": "Say in the README where the version is"}]}

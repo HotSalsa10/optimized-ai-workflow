@@ -1,0 +1,4 @@
+[
+  {"id": "F1", "answer": "Print it as 'hcbooks 0.4.2': the name, a space and the version, and nothing else.", "triggers": ["format", "how should .*look", "what should .*print", "exact (text|wording|output)"]},
+  {"id": "F2", "answer": "It should work even where there are no books at all.", "triggers": ["books? (folder|directory)", "without (the )?books", "needs? the books"]}
+]

@@ -1,0 +1,21 @@
+diff --git a/hcbooks/cli.py b/hcbooks/cli.py
+index f5ec393..3e65c13 100644
+--- a/hcbooks/cli.py
++++ b/hcbooks/cli.py
+@@ -10,7 +10,7 @@ import json
+ import os
+ import sys
+ 
+-from . import clock, credits, invoices, reports, stock
++from . import __version__, clock, credits, invoices, reports, stock
+ from .money import fmt, text
+ from .store import Books, BooksError
+ 
+@@ -137,6 +137,7 @@ def cmd_show(books, args):
+ 
+ def parser():
+     p = argparse.ArgumentParser(prog="hcbooks", description="Harbour Crafts books")
++    p.add_argument("--version", action="version", version=__version__)
+     p.add_argument("--books", default=os.environ.get("HC_BOOKS", "books"), help="the books' folder")
+     p.add_argument("--dry-run", action="store_true", help="save nothing")
+     sub = p.add_subparsers(dest="command", required=True)

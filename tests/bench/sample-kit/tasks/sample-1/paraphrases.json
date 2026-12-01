@@ -1,0 +1,4 @@
+{
+  "F1": ["What exact output do you want from --version?", "How should the version line look?"],
+  "F2": ["Should --version work without the books folder?", "Does it need the books to be there?"]
+}

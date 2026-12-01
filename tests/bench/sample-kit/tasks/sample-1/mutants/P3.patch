@@ -1,0 +1,13 @@
+diff --git a/hcbooks/money.py b/hcbooks/money.py
+index 81ac5e5..f62ccad 100644
+--- a/hcbooks/money.py
++++ b/hcbooks/money.py
+@@ -3,7 +3,7 @@
+ from decimal import Decimal, ROUND_HALF_UP
+ 
+ PENNY = Decimal("0.01")
+-VAT_RATE = Decimal("0.20")
++VAT_RATE = Decimal("0.21")
+ 
+ 
+ def money(value):

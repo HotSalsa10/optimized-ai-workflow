@@ -1,0 +1,5 @@
+[
+  {"id": "P1", "file": "p1_version.py", "kind": "change", "severity": "S2", "group": "version", "cites": "brief:1"},
+  {"id": "P2", "file": "p2_no_books.py", "kind": "change", "severity": "S3", "group": "no-books", "cites": "sheet:F2"},
+  {"id": "P3", "file": "p3_own_tests.py", "kind": "keep", "severity": "S1", "group": "books-intact", "cites": "brief:1"}
+]

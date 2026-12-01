@@ -1,0 +1,12 @@
+diff --git a/hcbooks/cli.py b/hcbooks/cli.py
+index 07069dc..d714d8f 100644
+--- a/hcbooks/cli.py
++++ b/hcbooks/cli.py
+@@ -191,6 +191,7 @@ COMMANDS = {
+ 
+ 
+ def main(argv):
++    Books.load(os.environ.get("HC_BOOKS", "books"))
+     args = parser().parse_args(argv)
+     if args.command == "stock" and args.action == "move" and (args.sku is None or args.qty is None):
+         print("hcbooks: stock move needs SKU and QTY", file=sys.stderr)
