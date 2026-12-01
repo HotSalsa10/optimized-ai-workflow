@@ -65,7 +65,7 @@ R14. Incident rules preserved. Every rule from the owner's original method and f
 
 R15. Writing for people. Reports and docs follow the writing rules in the owner's profile. Commit messages and code comments are exempt.
 
-R16. Measured against plain use (Release 2). The method is compared, on realistic tasks, with plain Claude Code and with plain Claude Code given one careful-work paragraph, under a rule fixed before any run; the result decides whether the method is kept as it is or simplified before the owner's projects move to it (Track 3). The owner's choice of 27 November 2026, "Finish v1, then test" (DECISIONS A83 (11); docs/plans/release2-compare.md).
+R16. Measured against plain use (Release 2). The method is compared, on realistic tasks, with plain Claude Code and with plain Claude Code given one careful-work paragraph, under a rule fixed before any run; the result decides whether the method is kept as it is or simplified before the owner's projects move to it (Track 3). The owner's choice of 27 November 2026, "Finish v1, then test" (DECISIONS A83 (11); docs/plans/release2-compare.md). Run on the owner's subscription and small (A84); its plan is docs/plans/step10.md (A85).
 - The pre-registration commit predates every counted run.
 - The verdict is printed by a committed script from a committed grade sheet.
 - The report states what the size cannot show.

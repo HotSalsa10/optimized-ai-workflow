@@ -517,6 +517,18 @@ Plan: docs/plans/step9.md, version 3 (27 November), on claude/step9-compare, mad
   - [x] S12's diff before the merge: `git diff --stat v0.9.0-rc.2 HEAD -- method scripts/release` prints nothing; after the commits since 063b422 only records changed.
   - [x] The run as a user who is not root on 9e917ce (validate 48 s, 37 of 37 test files in 1,088 s) and CI run 174 on it, every job green; the owner's merge with a merge commit and the whole message, 1a2db5c (pull request #7, 30 November 2026), its last line `Review-Verdict: request-changes-resolved` and status's verdicts PASS; S12's diff `git diff --stat v0.9.0-rc.2 1a2db5c -- method scripts/release` empty, and main's tree the reviewed head's; the owner's tag `v1.0.0` on 1a2db5c, a full release. Release 1 is done.
 
+## Step 10: the method against plain Claude Code (Release 2's first item)
+
+Plan: docs/plans/step10.md, version 2 (1 December 2026), on claude/step9-compare after step 9's merge (1a2db5c), built from the design note docs/plans/release2-compare.md, version 2 (A84); version 1 drew REQUEST CHANGES from two critics (fairness and statistics, 12 findings; the runner and security, 10), all fixed in version 2. Approved: 2026-12-01 "approve step 10". The owner's answers: the five task kinds and C's paragraph stand (Q1, Q2, as Claude recommended); the sign-in is the subscription, which Anthropic's support called a reasonable use for a personal benchmark (Q3, 1 December); the owner adds that their usage allowance resets weekly. Step 10 builds and trials; step 10b runs the series and reports. One review and one repair loop at 10.5 (A66); 10b is two reviewed steps (S14).
+
+- [x] 10.0 Records: AGENTS.md and A82 (4) through A85, SPEC R16, RISKS #31 to #33, ROADMAP's Track 2 blocker, TASKS, CHANGELOG.
+- [ ] 10.1 The bench project, `tests/bench/project/`, and its test file with plants.
+- [ ] 10.2 The kit: the trial task, 10 counted tasks and 2 reserves, the validator, the sealed archive.
+- [ ] 10.3 The runner: the relay, the run users, the namespaces and firewall, the desk, the schedule, the setup entry.
+- [ ] 10.4 The grader: probes, the trace cutter, the claim judges, the score sheet, the verdict script, the toy model.
+- [ ] 10.5 One review and one repair loop; the run as a user who is not root; CI.
+- [ ] 10.6 The trial: the owner's token, passphrase and environment; five runs; Q4.
+
 ## Next
 
 Steps 6 and 6b are merged (pull requests #3, 3172399, and #4, cb6d79c). 6b's CI push C (run 159 on 61d6a81) was green; the repo went public on 25 November (A18), so CI minutes no longer wait for the monthly reset (A76 (6)).

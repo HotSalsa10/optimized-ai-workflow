@@ -6,6 +6,8 @@ Each release has a "What changes for you" section in plain words.
 
 ### What changes for you
 
+Step 10 (planned and approved on 1 December; being built): the test of whether the method beats plain Claude Code. It runs on your subscription, as Anthropic's support said is fine, one run at a time: first a five-run trial, then about 40 runs on a small invented shop project, graded by script and blind to which version did the work. Your token is never written into the project or a log, your claude.ai connectors stay off in the test runs, and each run is locked into its own user with no way out but Anthropic's API. Nothing changes in your projects until the result is in.
+
 Nothing yet. Release 1 is being built. Release 1 will ship no ready-made packs for one field (such as ERPNext): the method fits any project, and each project can make its own pack (DECISIONS A77).
 
 Step 9 (built and tested live, reviewed, its review's changes made, and the second pre-release, v0.9.0-rc.2, passed a live update of the example project in the two sessions you opened; then your merge, and the tag v1.0.0, which is Release 1):
