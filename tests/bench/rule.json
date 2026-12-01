@@ -1,0 +1,9 @@
+{
+  "runs_per_arm": 2,
+  "task_margin": 3,
+  "margin": 4,
+  "s1_veto": 6,
+  "complete_at_least": 9,
+  "tasks": 10,
+  "cost_ratio_ceiling": null
+}
