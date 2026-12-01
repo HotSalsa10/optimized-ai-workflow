@@ -547,7 +547,7 @@ Plan: docs/plans/step10.md, version 2 (1 December 2026), on claude/step9-compare
   - [x] Commit A: `tests/bench/rule.json` (margin 4, veto 6, the 10 counted tasks, the cost ceiling 10 on output tokens, the caps 3,600 s and 300 requests); the verdict refusing a task the rule does not count; `grade.py result` (the verdict, the cost ratio, how it reads); the runner's caps from the rule; the schedule of 40 runs from a secret seed, sealed (`tests/bench/schedule.json.enc`, sha256 156c6f95...), both archives checked against their sha256 files.
   - [x] The review on 517cae5 (tree 8edbbf7), against 5cf2156, by two fresh reviewers (the code; commit A's contents, the records and the process), with the kit's and the schedule's plain text out of their reach by instruction: REQUEST CHANGES from each, R1 to R12 (3 important) and D1 to D10 (4 important), docs/plans/step10.md section 10.
   - [x] One repair loop (A66), each code fix with its case and plant: the grader's scratch variables, cd -, pushd and popd, the project's variables, options and keywords; every arm's Bash calls starting at the root; the desk's view by the grader's own files, refusing links; the series' route through the sealed schedule (both archives checked, rows checked, a run's task and arm from its row, re-run codes, the key, unknown codes refused); the cost measure in the rule; A86 and A87, the plan's S6, S15, 10b.1, 10b.2 and sections 8 to 10, RISKS, TESTS, CHANGELOG.
-  - [ ] The run as a user who is not root, and CI on the repair's head.
+  - [ ] The repair's plants (all bench plant files, the runner's live half as root), its fresh check, the run as a user who is not root, and CI on the loop's head: under way on d612612.
 
 ## Next
 
