@@ -34,18 +34,18 @@
 # the same way), in part 6. Step 10.3 added bench-relay.sh (82 s, the same
 # way, once its test ran only the cases a plant names), in part 1, and
 # bench-runner.sh, whose plants need root and a client, so as a user who is
-# not root (and in CI) the file is SKIPPED whole in 0 s, also in part 1.
+# not root (and in CI) the file is SKIPPED whole in 0 s, also in part 1. At
+# step 10.5 the five bench plant files grew; timed whole as a user who is
+# not root, side by side (grade 187 s, kit 464, relay 172, the runner's
+# import half 60, project 33), they went to a part of their own, part 7.
 0 dev-checks.sh 758
 0 self-install.sh 269
 0 ci-config.sh 40
 0 live-write.sh 12
 0 harness.sh 0
-0 bench-kit.sh 87
 1 done-check.sh 1058
 1 test-helpers.sh 44
 1 templates.sh 36
-1 bench-relay.sh 82
-1 bench-runner.sh 0
 2 guard.sh 423
 2 setup.sh 628
 2 session-audit.sh 123
@@ -66,9 +66,12 @@
 5 budget.sh 56
 5 lint-prompts.sh 77
 5 wrappers.sh 30
-5 bench-project.sh 25
 5 examples.sh 72
 6 session-status.sh 544
 6 syntax-checks.sh 477
 6 ci-template.sh 94
-6 bench-grade.sh 42
+7 bench-grade.sh 187
+7 bench-kit.sh 464
+7 bench-relay.sh 172
+7 bench-runner.sh 60
+7 bench-project.sh 33
