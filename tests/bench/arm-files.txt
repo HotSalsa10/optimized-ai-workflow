@@ -1,8 +1,9 @@
 # The files each arm's start adds to the bench project (step 10.5, F32):
 # M's install from v1.0.0 with tests/bench/setup-answers.txt, C's CLAUDE.md
 # and settings, P's settings, as the runner's prepare made them on 1 December
-# 2026. One path a line; "~ PATH" is a file of the project an arm changes.
-# tests/bench/tools/kit.py puts them on each task's start and ref-a, so a
+# 2026; then the empty files the client's own sandbox makes. One path a line:
+# "~ PATH" is a file of the project an arm changes, "= PATH" an empty file.
+# tests/bench/tools/kit.py puts them all on each task's start and ref-a, so a
 # probe that reads the whole tree is caught before it grades M alone; the
 # runner's test checks that M's install and C's files stay within this list.
 .claude/agents/method/method-architect.md
@@ -106,3 +107,22 @@ scripts/method/templates/method.conf.tmpl
 scripts/method/templates/pull_request_template.md.tmpl
 scripts/method/verdicts.txt
 ~ .gitignore
+# The empty files the client's own sandbox makes in every run's project,
+# whatever the arm (measured with 2.1.332 on 1 December 2026): "= PATH".
+= .env
+= .env.development
+= .env.development.local
+= .env.local
+= .env.production
+= .env.production.local
+= .env.test
+= .env.test.local
+= .gitmodules
+= .npmrc
+= .yarnrc
+= .yarnrc.yml
+= bunfig.toml
+= package-lock.json
+= package.json
+= pnpm-lock.yaml
+= yarn.lock

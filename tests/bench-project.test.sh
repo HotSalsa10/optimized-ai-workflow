@@ -42,9 +42,10 @@ cp -R "$bench/project" "$p"
 export PYTHONDONTWRITEBYTECODE=1
 unset HC_TODAY HC_BOOKS
 
-# 1. its own tests
-if out=$(cd "$p" && python3 -m unittest discover -s tests 2>&1); then
-  pass "${names[0]} ($(printf '%s\n' "$out" | sed -n 's/^Ran \([0-9]*\) tests.*/\1/p') tests)"
+# 1. its own tests, all 20 of them (a test file or class that is no longer
+# found would leave the run green with fewer)
+if out=$(cd "$p" && python3 -m unittest discover -s tests 2>&1) && [ "$(printf '%s\n' "$out" | sed -n 's/^Ran \([0-9]*\) tests.*/\1/p')" = 20 ]; then
+  pass "${names[0]} (20 tests)"
 else
   fail "${names[0]}" "$(printf '%s\n' "$out" | tail -n 15)"
 fi

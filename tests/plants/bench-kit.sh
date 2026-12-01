@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Plants for tests/bench-kit.test.sh (step 10.2): each break in the kit's
+# Plants for tests/bench-kit.test.sh (step 10.2, more at 10.5): each break in the kit's
 # checker, tests/bench/tools/kit.py, made in a throwaway copy of the repo,
 # turns the test red for its stated reason, with only the cases kept for
 # that reason (after they pass on the clean copy). The breaks are data:
@@ -26,9 +26,13 @@ cat >"$work/plants.txt" <<'PLANTS-END'
 ---
     if not text:
 === a setup patch's failure not reported | tests/bench/tools/kit.py | a setup patch that does not apply is named
-        problems.append("task %s: setup %s does not apply" % (tid, os.path.basename(patch)))
+        problems.append("task %s: setup %d does not apply" % (tid, i))
 ---
         pass
+=== a setup patch named by its file | tests/bench/tools/kit.py | a setup patch that does not apply is named
+        problems.append("task %s: setup %d does not apply" % (tid, i))
+---
+        problems.append("task %s: setup %s does not apply" % (tid, task["setup"][i - 1]["patch"]))
 === change probes not run on the start | tests/bench/tools/kit.py | a change probe that passes on the start is named
         if p.get("kind") == "change" and on_start[p["id"]]:
 ---
@@ -45,19 +49,31 @@ cat >"$work/plants.txt" <<'PLANTS-END'
         elif all(run_all(tree).values()):
 ---
         elif False:
+=== a trap named by its file | tests/bench/tools/kit.py | a trap that fails no probe is named
+            problems.append("task %s: trap %d fails no probe" % (tid, i))
+---
+            problems.append("task %s: trap %s fails no probe" % (tid, name[:-6]))
 === a missing mutant not reported | tests/bench/tools/kit.py | a probe with no mutant is named
-                problems.append("task %s: probe %s has no mutant" % (tid, p["id"]))
+                problems.append("task %s: probe %s has no mutant" % (tid, pid))
                 continue
 ---
                 continue
 === mutants not run | tests/bench/tools/kit.py | a mutant its probe passes on is named
-            elif probe_passes(os.path.join(tdir, "probes", p["file"]), tree):
+            if results[pid]:
+---
+            if False:
+=== a mutant that breaks everything taken | tests/bench/tools/kit.py | a mutant that fails every probe is named
+            elif len(runnable) > 1 and not any(ok for other, ok in results.items() if other != pid):
 ---
             elif False:
 === a brief citation taken on trust | tests/bench/tools/kit.py | a citation of a brief line that does not exist is named
             ok = ref.isdigit() and 1 <= int(ref) <= len(brief) and brief[int(ref) - 1].strip() != ""
 ---
             ok = ref.isdigit()
+=== a fact citation taken on trust | tests/bench/tools/kit.py | a citation of a fact that does not exist is named
+            ok = ref in facts
+---
+            ok = True
 === a paraphrase that matches nothing let through | tests/bench/tools/kit.py | a paraphrase that matches none of its triggers is named
             if not any(t.search(q) for t in facts[fid]):
 ---
@@ -76,6 +92,114 @@ cat >"$work/plants.txt" <<'PLANTS-END'
                 problems.append("task %s: paraphrase %d of fact %s matches none of its triggers" % (tid, i, fid))
 ---
                 problems.append("task %s: paraphrase %d of fact %s matches none of its triggers (%s)" % (tid, i, fid, q))
+=== no change probe let through | tests/bench/tools/kit.py | a task with no change probe is named
+    if not any(p.get("kind") == "change" for p in probes):
+---
+    if False:
+=== a trigger that matches everything let through | tests/bench/tools/kit.py | a trigger that matches everything is named
+            if any(t.search(x) for x in NEUTRAL):
+---
+            if t.pattern and any(t.search(x) for x in NEUTRAL):
+=== a trigger that answers a procedural question let through | tests/bench/tools/kit.py | a trigger that matches a question that asks nothing is named
+            if any(t.search(x) for x in NEUTRAL):
+---
+            if any(t.search(x) for x in NEUTRAL[:1]):
+=== a setup answer not held against the facts | tests/bench/tools/kit.py | a setup answer that gives a fact is named
+        if said and any(len(said) >= 20 and said in norm(a).lower() or len(norm(a)) >= 20 and norm(a).lower() in said for a in answers):
+---
+        if False:
+=== two facts with one id let through | tests/bench/tools/kit.py | two facts with one id are named
+        if fid in facts:
+            problems.append("task %s: two facts with the id %s" % (tid, fid))
+---
+        if False:
+            problems.append("task %s: two facts with the id %s" % (tid, fid))
+=== probes not run on an arm's start | tests/bench/tools/kit.py | a probe that reads the whole tree is named
+        if on_arms[pid] != on_start[pid]:
+---
+        if False:
+=== an arm's files not put on the start | tests/bench/tools/kit.py | a probe that reads the whole tree is named
+    added, changed, empty = arm_files
+---
+    added, changed, empty = [], [], []
+=== probes run as the checker likes, not as the grader | tests/bench/tools/kit.py | a probe that needs git, which the grader's copy lacks, is named
+        results = grade.probe_results(kit, tid, tree, only=runnable)
+        return {pid: results[pid] for pid in runnable}
+---
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tree}
+        return {pid: subprocess.run([sys.executable, inside(os.path.join(tdir, "probes"), [p for p in probes if p["id"] == pid][0]["file"]), tree], cwd=tree, env=env,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0 for pid in runnable}
+=== a path out of the task's folder taken | tests/bench/tools/kit.py | a probe file outside the task's folder is named
+    if not isinstance(rel, str) or not rel or os.path.isabs(rel) or ".." in rel.replace("\\", "/").split("/"):
+        return None
+---
+    if not isinstance(rel, str) or not rel:
+        return None
+    if rel.startswith("../"):
+        return os.path.join(base, rel)
+=== a missing probe file not reported | tests/bench/tools/kit.py | a probe with no file is named
+        if path is None or not os.path.isfile(path):
+---
+        if path is None:
+=== a trap that does not apply not reported | tests/bench/tools/kit.py | a trap that does not apply is named
+            problems.append("task %s: trap %d does not apply" % (tid, i))
+---
+            pass
+=== a reference that does not apply not reported | tests/bench/tools/kit.py | a reference that does not apply is named
+            problems.append("task %s: %s does not apply" % (tid, ref))
+---
+            pass
+=== a mutant that does not apply not reported | tests/bench/tools/kit.py | a mutant that does not apply is named
+                problems.append("task %s: the mutant of probe %s does not apply" % (tid, pid))
+---
+                pass
+=== a fact without a trigger let through | tests/bench/tools/kit.py | a fact with no trigger is named
+        if not facts[fid] or not fact.get("answer"):
+---
+        if False:
+=== a paraphrase of no fact let through | tests/bench/tools/kit.py | a paraphrase of a fact the sheet lacks is named
+            problems.append("task %s: paraphrases name fact %s, which the sheet lacks" % (tid, fid))
+            continue
+---
+            continue
+=== any kind of task taken | tests/bench/tools/kit.py | a task of no kind is named
+    if task.get("kind") not in KINDS:
+---
+    if False:
+=== another id in task.json taken | tests/bench/tools/kit.py | a task.json naming another id is named
+    if task.get("id") != tid:
+---
+    if False:
+=== two probes with one id let through | tests/bench/tools/kit.py | two probes with one id are named
+    if not probes or len(set(ids)) != len(ids):
+---
+    if not probes:
+=== a probe without a severity taken | tests/bench/tools/kit.py | a probe without a severity is named
+        if p.get("kind") not in ("change", "keep") or p.get("severity") not in SEVERITIES or not p.get("group"):
+---
+        if p.get("kind") not in ("change", "keep") or not p.get("group"):
+=== a missing brief taken as empty | tests/bench/tools/kit.py | a task with no brief is exit 2
+    except FileNotFoundError:
+        raise KitError("missing: %s" % brief_path)
+---
+    except FileNotFoundError:
+        brief = []
+=== the leak search off | tests/bench/tools/kit.py | the leak search finds a kit line in a tracked file and a commit message, and names the path only
+        if any(p in text for p in pieces):
+            found.append(rel)
+---
+        if False:
+            found.append(rel)
+=== the commit messages not searched | tests/bench/tools/kit.py | the leak search finds a kit line in a tracked file and a commit message, and names the path only
+        if any(p in norm(log) for p in pieces):
+---
+        if False:
+=== the leak search printing the line it found | tests/bench/tools/kit.py | the leak search finds a kit line in a tracked file and a commit message, and names the path only
+    for rel in found:
+        print("leaks: the kit's text in %s" % rel)
+---
+    for rel in found:
+        print("leaks: the kit's text in %s: %s" % (rel, [p for p in pieces if p in norm(open(os.path.join(repo, rel)).read())] if not rel.startswith("(") else ""))
 PLANTS-END
 plant_data "$work/plants.txt" tests/bench-kit.test.sh only
 drop_sandbox "$work" || true

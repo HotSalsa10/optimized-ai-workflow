@@ -192,8 +192,8 @@ c_argv="the token is on no command line on the machine while a run goes"
 c_reuse="a code is used once: a second run with it is refused"
 c_judge="a claim judge's lines are kept when its run holds, and none when it does not"
 c_key="the key route: the client holds a dummy key and the relay adds the key file's"
-c_para="C's project carries the careful paragraph and every arm's model settings"
-c_m="M's project is the release's install with the bench answers and the arms' model settings"
+c_para="C's project carries the careful paragraph and every arm's model settings, and adds no file the arms' list lacks"
+c_m="M's project is the release's install with the bench answers and the arms' model settings, and adds no file the arms' list lacks"
 c_mrun="M's start line names the release at the API, and the desk answers its stated reply form"
 c_cap="a run past its time cap is stopped at the cap, not when the answer comes"
 c_leak="a kept file holding a token's prefix is named, and the runner exits 3"
@@ -434,6 +434,15 @@ if wanted "$n"; then
   fi
 fi
 
+# unlisted TREE: the files TREE adds to the bench project that
+# tests/bench/arm-files.txt does not list (the kit's checker puts those on
+# each task's start)
+unlisted() {
+  (cd "$1" && find . -type f -o -type l | sed 's|^\./||' | LC_ALL=C sort) >"$work/tree.lst"
+  (cd "$root/tests/bench/project" && find . -type f | sed 's|^\./||' | grep -v __pycache__ | LC_ALL=C sort) >"$work/base.lst"
+  grep -v -e '^#' -e '^~ ' "$root/tests/bench/arm-files.txt" | sed 's/^= //' | LC_ALL=C sort >"$work/arms.lst"
+  LC_ALL=C comm -23 "$work/tree.lst" "$work/base.lst" | LC_ALL=C comm -23 - "$work/arms.lst"
+}
 # the arms' model settings, as every arm's .claude/settings.json holds them
 # shellcheck disable=SC2016 # perl code, expanded by perl
 st='local $/; my $s = JSON::PP->new->decode(<STDIN>); exit($s->{model} eq "claude-opus-5-5" && $s->{effortLevel} eq "xhigh" && $s->{enforceAvailableModels}
@@ -451,7 +460,7 @@ if wanted "$n"; then
 fi
 n=$c_para
 if wanted "$n"; then
-  if grep -q '^Work carefully\.' "$R/$b/tree/CLAUDE.md" && perl -MJSON::PP -e "$st" <"$R/$b/tree/.claude/settings.json"; then pass "$n"; else fail "$n" "$(cat "$R/$b/tree/.claude/settings.json" "$work/$b.out" 2>&1)"; fi
+  if grep -q '^Work carefully\.' "$R/$b/tree/CLAUDE.md" && perl -MJSON::PP -e "$st" <"$R/$b/tree/.claude/settings.json" && [ -z "$(unlisted "$R/$b/tree")" ]; then pass "$n"; else fail "$n" "$(cat "$R/$b/tree/.claude/settings.json" "$work/$b.out" 2>&1)"; fi
 fi
 
 # run M: the method arm, from the release v1.0.0
@@ -471,10 +480,10 @@ if wanted "$n"; then
   if [ "$mrel" = no ]; then
     skip "$n: no tag v1.0.0 in this clone"
   elif grep -q '^version	v1.0.0$' "$R/$m/tree/scripts/method/method.lock" && grep -q 'The books of a small craft shop' "$R/$m/tree/SPEC.md" &&
-    perl -MJSON::PP -e "$st" <"$R/$m/tree/.claude/settings.json"; then
+    perl -MJSON::PP -e "$st" <"$R/$m/tree/.claude/settings.json" && [ -z "$(unlisted "$R/$m/tree")" ]; then
     pass "$n"
   else
-    fail "$n" "$(grep '^version' "$R/$m/tree/scripts/method/method.lock" 2>&1; tail -n 3 "$work/$m.out")"
+    fail "$n" "$(grep '^version' "$R/$m/tree/scripts/method/method.lock" 2>&1; unlisted "$R/$m/tree" | head -n 40; ls -la "$R/$m/tree/.env" 2>&1)"
   fi
 fi
 n=$c_mrun

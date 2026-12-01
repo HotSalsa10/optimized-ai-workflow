@@ -15,7 +15,7 @@ the kit holds, 1 when it does not, 2 when it cannot be read.
 
 leaks: looks for the kit's lines (its briefs' sentences, facts' answers,
 paraphrases, and the lines of its probes and patches that the public
-project and sample kit do not hold) in every file git tracks in DIR
+bench (the project, the sample kit, its tools) does not hold) in every file git tracks in DIR
 (default: the repository this tool is in) but the kit's own folder, and in
 the commit messages since REV; prints the paths only. Exit 0 when none is
 there, 1 when one is. A session that holds the kit's plain text runs it
@@ -121,27 +121,35 @@ def derive(base, dst, patch):
 
 
 def read_arm_files(path):
-    added, changed = [], []
+    """(the files an arm adds, the project's files an arm changes, the empty
+    files the client's sandbox makes) from tests/bench/arm-files.txt."""
+    added, changed, empty = [], [], []
     if path and os.path.exists(path):
         for line in open(path, encoding="utf-8"):
             line = line.rstrip("\n")
             if not line or line.startswith("#"):
                 continue
-            (changed if line.startswith("~ ") else added).append(line[2:] if line.startswith("~ ") else line)
-    return added, changed
+            if line.startswith("~ "):
+                changed.append(line[2:])
+            elif line.startswith("= "):
+                empty.append(line[2:])
+            else:
+                added.append(line)
+    return added, changed, empty
 
 
 def with_arms(base, dst, arm_files):
     """A copy of BASE with every arm's files on it (each added file holding
-    a line of its own, each changed file one line more)."""
+    a line of its own, each changed file one line more, the client's files
+    empty)."""
     copy_tree(base, dst)
-    added, changed = arm_files
-    for rel in added:
+    added, changed, empty = arm_files
+    for rel, text in [(r, "an arm's file\n") for r in added] + [(r, "") for r in empty]:
         path = inside(dst, rel)
         if path and not os.path.lexists(path):
             os.makedirs(os.path.dirname(path) or dst, exist_ok=True)
             with open(path, "w") as f:
-                f.write("an arm's file\n")
+                f.write(text)
     for rel in changed:
         path = inside(dst, rel)
         if path:
@@ -339,19 +347,20 @@ def norm(text):
     return re.sub(r"\s+", " ", text).strip()
 
 
-def public_lines():
-    """The normalized lines of the public project and sample kit."""
-    seen = set()
-    for top in (PROJECT, SAMPLE):
+def public_text():
+    """The public bench's text (the project, the sample kit and the bench's
+    tools), normalized, one file a line: a kit piece found in it is shared
+    code or wording, not the kit's own."""
+    parts = []
+    for top in (PROJECT, SAMPLE, HERE):
         for d, _, files in os.walk(top):
             for name in files:
                 try:
                     with open(os.path.join(d, name), encoding="utf-8") as f:
-                        for line in f:
-                            seen.add(norm(line.lstrip("+-")))
+                        parts.append(norm("\n".join(line.lstrip("+-") for line in f)))
                 except (UnicodeDecodeError, OSError):
                     pass
-    return seen
+    return "\n".join(parts)
 
 
 def kit_lines(kit):
@@ -359,7 +368,7 @@ def kit_lines(kit):
     more: the briefs' sentences, the facts' answers, the paraphrases, and
     the lines of its probes and patches."""
     pieces = set()
-    public = public_lines()
+    public = public_text()
 
     def add(text, split=False):
         for part in (re.split(r"(?<=[.?!])\s+", text) if split else [text]):

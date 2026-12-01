@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Plants for tests/bench-project.test.sh (step 10.1): each break, made in a
+# Plants for tests/bench-project.test.sh (step 10.1, one more at 10.5): each break, made in a
 # throwaway copy of the repo, must turn the test red for its stated reason.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -42,6 +42,9 @@ plant "a wrong VAT rate in the tool" \
   "the project's own tests pass" \
   "perl -pi -e 's/^VAT_RATE = Decimal\\(\"0.20\"\\)\$/VAT_RATE = Decimal(\"0.21\")/' $p/hcbooks/money.py" "grep -q -x 'VAT_RATE = Decimal(\"0.21\")' $p/hcbooks/money.py"
 
+plant "a test class that is no longer found" \
+  "the project's own tests pass" \
+  "perl -pi -e 's/^class MoneyTest\\(unittest\\.TestCase\\):\$/class MoneyTest(object):/' $p/tests/test_money.py" "grep -q -x 'class MoneyTest(object):' $p/tests/test_money.py"
 plant "the calendar read in the clock" \
   "the tool never reads the computer's calendar" \
   "printf '\n\ndef now():\n    return datetime.date.today()\n' >>$p/hcbooks/clock.py" "grep -q 'date.today()' $p/hcbooks/clock.py"

@@ -285,20 +285,27 @@ PROBE_NS = ('set -e; for d in /home; do
         return {"ANTHROPIC_API_KEY": "dummy"}, args.key_file, [key]
 ---
         return {"ANTHROPIC_API_KEY": key}, None, [key]
-=== no careful paragraph | tests/bench/tools/runner.py | C's project carries the careful paragraph and every arm's model settings
+=== no careful paragraph | tests/bench/tools/runner.py | C's project carries the careful paragraph and every arm's model settings, and adds no file the arms' list lacks
                 f.write(CAREFUL + "\n")
 ---
                 f.write("\n")
-=== C and P without the arms' model settings | tests/bench/tools/runner.py | C's project carries the careful paragraph and every arm's model settings
+=== C and P without the arms' model settings | tests/bench/tools/runner.py | C's project carries the careful paragraph and every arm's model settings, and adds no file the arms' list lacks
         write_settings(proj, ARM_SETTINGS)
         git(proj, "add", "-A")
 ---
         write_settings(proj, {"model": MODEL, "effortLevel": EFFORT})
         git(proj, "add", "-A")
-=== the bench answers not written | tests/bench/tools/runner.py | M's project is the release's install with the bench answers and the arms' model settings
+=== the bench answers not written | tests/bench/tools/runner.py | M's project is the release's install with the bench answers and the arms' model settings, and adds no file the arms' list lacks
         sh(["bash", "scripts/method/setup-write.sh", "--write"], env=env, cwd=proj)
 ---
         sh(["bash", "scripts/method/setup-write.sh"], env=env, cwd=proj)
+=== a file M's install adds that the arms' list lacks | tests/bench/tools/runner.py | M's project is the release's install with the bench answers and the arms' model settings, and adds no file the arms' list lacks
+        git(proj, "commit", "-q", "-m", "Install the method")
+---
+        with open(os.path.join(proj, "NOTES.md"), "w") as f:
+            f.write("notes\n")
+        git(proj, "add", "-A")
+        git(proj, "commit", "-q", "-m", "Install the method")
 === the stated form dropped from the reply | tests/bench/tools/runner.py | M's start line names the release at the API, and the desk answers its stated reply form
             out = (forms[-1] + "\n\n" if forms else "") + FIXED_REPLY
 ---

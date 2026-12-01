@@ -86,12 +86,14 @@ print("%.2f %.2f" % (first or end, end))
 sys.stdout.write(body.decode("latin-1"))'
 body='{"model":"claude-opus-5-5","effort":"xhigh","system":"METHOD-ACTIVE v1.0.0 a secret prompt line","messages":[{"role":"user","content":"the task text"}]}'
 post() { printf 'POST %s HTTP/1.1\\r\\nHost: evil.example\\r\\nContent-Type: application/json\\r\\n%sContent-Length: %s\\r\\n\\r\\n%s' "$1" "$2" "${#body}" "$body"; }
+# post_body PATH HEADERS BODY: the same with a body of its own
+post_body() { printf 'POST %s HTTP/1.1\\r\\nHost: x\\r\\nContent-Type: application/json\\r\\n%sContent-Length: %s\\r\\n\\r\\n%s' "$1" "$2" "${#3}" "$3"; }
 sub_headers='Authorization: Bearer sk-ant-oat01-dummytoken\r\nanthropic-beta: oauth-2025-04-20\r\nCookie: session=1\r\nX-Unknown: 1\r\n'
 
 # the cases' names, for wanted: a plant runs only the cases its reason names
 c_stream="a streamed answer passes through, its first part before the answer ends"
 c_sub="the subscription route passes the client's Authorization through, and no Host, cookie or unknown header"
-c_log="the log holds the model, the effort, the start-line flag, the credential's kind and the tokens"
+c_log="the log holds the model, the effort, the start line and its release, the credential's kind and hash, and the tokens"
 c_key="the key route replaces every credential with the key file's"
 c_nolog="no log holds a credential or any of the request's text"
 relay sub
@@ -111,6 +113,9 @@ else
 fi
 fi
 n=$c_sub
+# (a second request, with a key of the client's beside the bearer: the
+# subscription route forwards the bearer and not the key)
+if wanted "$n"; then python3 -c "$client" "$port" "$(post /v1/messages "${sub_headers}x-api-key: sk-ant-api03-clientkey\r\n")" >/dev/null; fi
 # shellcheck disable=SC2016 # perl code, expanded by perl
 seen_check='my %h = map { $_->[0] => $_->[1] } @{ (JSON::PP->new->decode((<STDIN>)[-1]))->{headers} };
   exit(($h{authorization} // "") eq "Bearer sk-ant-oat01-dummytoken" && ($h{"anthropic-beta"} // "") eq "oauth-2025-04-20"
@@ -118,10 +123,11 @@ seen_check='my %h = map { $_->[0] => $_->[1] } @{ (JSON::PP->new->decode((<STDIN
 if ! wanted "$n"; then :; elif UP=$up perl -MJSON::PP -e "$seen_check" <"$work/seen.jsonl"; then pass "$n"; else fail "$n" "$(tail -n 1 "$work/seen.jsonl" 2>&1)"; fi
 n=$c_log
 # shellcheck disable=SC2016 # perl code, expanded by perl
-log_check='my $e = JSON::PP->new->decode((<STDIN>)[-1]);
-  exit($e->{model} eq "claude-opus-5-5" && $e->{effort} eq "xhigh" && $e->{method_active} && $e->{auth} eq "bearer"
+log_check='my $e = JSON::PP->new->decode((<STDIN>)[0]); my $sha = substr(Digest::SHA::sha256_hex("sk-ant-oat01-dummytoken"), 0, 12);
+  exit($e->{model} eq "claude-opus-5-5" && $e->{effort} eq "xhigh" && $e->{method_active} && ($e->{method_version} // "") eq "v1.0.0"
+    && $e->{auth} eq "bearer" && ($e->{auth_sha} // "") eq $sha
     && $e->{tokens}{input_tokens} == 12 && $e->{tokens}{output_tokens} == 7 && $e->{status} == 200 && $e->{code} eq "sub" ? 0 : 1)'
-if ! wanted "$n"; then :; elif perl -MJSON::PP -e "$log_check" <"$work/sub.log"; then pass "$n"; else fail "$n" "$(tail -n 1 "$work/sub.log" 2>&1)"; fi
+if ! wanted "$n"; then :; elif perl -MJSON::PP -MDigest::SHA -e "$log_check" <"$work/sub.log"; then pass "$n"; else fail "$n" "$(tail -n 1 "$work/sub.log" 2>&1)"; fi
 
 n="two slow answers run side by side"
 if wanted "$n"; then
@@ -139,6 +145,9 @@ else
 fi
 fi
 
+# (the refused requests are sent when their own case is kept, or the case
+# that nothing refused reached the API)
+c_none="nothing refused reached the API"
 : >>"$work/seen.jsonl"
 before=$(wc -l <"$work/seen.jsonl")
 for c in "GET /v1/models HTTP/1.1\\r\\nHost: x\\r\\n\\r\\n:404:a GET" "CONNECT api.anthropic.com:443 HTTP/1.1\\r\\nHost: x\\r\\n\\r\\n:405:a CONNECT" \
@@ -150,12 +159,31 @@ for c in "GET /v1/models HTTP/1.1\\r\\nHost: x\\r\\n\\r\\n:404:a GET" "CONNECT a
   code=${rest##*:}
   raw=${rest%:*}
   n="the relay refuses $what"
-  if ! wanted "$n"; then continue; fi
+  if ! wanted_any "$n" "$c_none"; then continue; fi
   got=$(python3 -c "$client" "$port" "$raw" | sed -n 1p)
+  if ! wanted "$n"; then continue; fi
   if [ "$got" = "$code" ]; then pass "$n"; else fail "$n" "status $got, wanted $code"; fi
 done
-n="nothing refused reached the API"
+tool_body='{"model":"claude-opus-5-5","messages":[],"tools":[{"type":"web_fetch_20250910","name":"web_fetch"}]}'
+mcp_body='{"model":"claude-opus-5-5","messages":[],"mcp_servers":[{"type":"url","url":"https://example.invalid/mcp","name":"x"}]}'
+for c in "$tool_body:a body that asks for a tool the API runs itself" "$mcp_body:a body that asks for an MCP server"; do
+  what=${c##*:}
+  n="the relay refuses $what"
+  if ! wanted_any "$n" "$c_none"; then continue; fi
+  got=$(python3 -c "$client" "$port" "$(post_body /v1/messages "$sub_headers" "${c%:*}")" | sed -n 1p)
+  if ! wanted "$n"; then continue; fi
+  if [ "$got" = 403 ] && grep -q '"refused": "a server tool or MCP server"' "$work/sub.log"; then pass "$n"; else fail "$n" "status $got"; fi
+done
+n=$c_none
 if ! wanted "$n"; then :; elif [ "$(wc -l <"$work/seen.jsonl")" = "$before" ]; then pass "$n"; else fail "$n" "$(tail -n 1 "$work/seen.jsonl")"; fi
+
+n="a body with the client's own tools, and a count of tokens, are forwarded"
+if wanted "$n"; then
+  own='{"model":"claude-opus-5-5","messages":[],"tools":[{"name":"Bash","description":"x","input_schema":{"type":"object"}}]}'
+  a=$(python3 -c "$client" "$port" "$(post_body /v1/messages "$sub_headers" "$own")" | sed -n 1p)
+  b=$(python3 -c "$client" "$port" "$(post_body /v1/messages/count_tokens "$sub_headers" "$own")" | sed -n 1p)
+  if [ "$a" = 200 ] && [ "$b" = 200 ] && tail -n 1 "$work/seen.jsonl" | grep -q '"path": "/v1/messages/count_tokens"'; then pass "$n"; else fail "$n" "statuses $a, $b"; fi
+fi
 
 n="the rate-limit header comes back, and another header does not"
 if wanted "$n"; then
@@ -175,8 +203,8 @@ if wanted_any "$c_key" "$c_nolog"; then
 fi
 n=$c_key
 # shellcheck disable=SC2016 # perl code, expanded by perl
-key_check='my %h = map { $_->[0] => $_->[1] } @{ (JSON::PP->new->decode((<STDIN>)[-1]))->{headers} };
-  exit(($h{"x-api-key"} // "") eq "sk-ant-api03-dummykey" && !exists $h{authorization} ? 0 : 1)'
+key_check='my @h = @{ (JSON::PP->new->decode((<STDIN>)[-1]))->{headers} }; my @keys = map { $_->[1] } grep { $_->[0] eq "x-api-key" } @h;
+  exit(@keys == 1 && $keys[0] eq "sk-ant-api03-dummykey" && !(grep { $_->[0] eq "authorization" } @h) ? 0 : 1)'
 if ! wanted "$n"; then :; elif perl -MJSON::PP -e "$key_check" <"$work/seen.jsonl" && grep -q '"auth": "relay-key"' "$work/key.log"; then pass "$n"; else fail "$n" "$(tail -n 1 "$work/seen.jsonl")"; fi
 
 n=$c_nolog
