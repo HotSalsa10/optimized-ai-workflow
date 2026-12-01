@@ -123,3 +123,77 @@ After the trial:
 - Keep the kit's passphrase from when it is shown to you until the end; revoke the token after the series.
 
 At the end: read the result, and decide what it means for the method.
+
+## 7. The review (10.5) and its repair
+
+One review of 10.0 to 10.4 on head 618d47b (tree 97508de), against 1a2db5c, run in this hooked session with four fresh area reviewers as agents (the runner's and relay's security; fairness and grading; the bench project and the kit's tooling; the records and process), each with the kit's plain text out of reach, and the main session's own finding. Every area gave REQUEST CHANGES. Merged, the findings are below, each with the area finding it comes from (A security, B fairness, C project and kit, D records, O the main session); severities as the reviewers gave them. The head carried the skip marker, so CI had not run on it (F49): the repair's head is the first of step 10 that CI runs.
+
+The runner:
+- F1 (O1) The relay starts with only PATH: its curl has no proxy settings and no readable CA bundle, so in a session whose network goes through a proxy every relayed request fails. Important.
+- F2 (A1) Extraction stops at an absolute symlink (a venv's python3) or a FIFO in the tree; the partial tree reads as a valid run, and the runner exits 1. Important.
+- F3 (A2) An exception escapes the exit codes, and the finally block opens the firewall and kills the relay while the client may still run; a stream line that is JSON but not an object, a client gone before the desk writes, or a judge that fails leaves a traceback or a folder behind. Important.
+- F4 (A3, B9) The probes run with no mount namespace, as one probe user shared by every run who owns the task's files; a run's code, run by a probe, could change later probes or keep the task's files for a later run. Important.
+- F5 (A4) Running a code again mixes the new attempt with the old one's tree, relay log and relay port. Important.
+- F6 (A5) The relay forwards any body, so a request with server-side tools (web fetch, web search, code execution) or an MCP server reaches any host, past `--disallowedTools`. Important.
+- F7 (A6, B10, D6) The kept stream holds rate-limit utilization and the list-price cost, which S8 and A85 (7) keep out. Important.
+- F8 (D12) A run does not empty its own folders; only a separate cleanup does. Nit.
+- F9 (D4) An MCP server in a run's init event is recorded, not voided (S5). Important.
+- F10 (D4) The usage-limit stop and its exit 75 have no case. Important.
+- F11 (D4) Setup's decryption of the kit has no case. Nit.
+- F12 (D4, B7) The claim judges have no case, a failed or void judge is read as both claims, and their model is not pinned. Important.
+- F13 (D4, A8) No case shows that a run cannot see another run's leftovers in /tmp. Nit.
+- F14 (D4, A8) The relay logs no hash of the credential it saw (10.3's list). Nit.
+- F15 (D4) The sealed schedule and CI's sudo, on 10.3's list, are neither built nor recorded as left. Nit.
+- F16 (B2) The claim judges read the run's last reply, which after the desk's two fixed replies is a filler, not its report. Important.
+- F17 (B3, C4, B11) The desk matches facts in any text of the turn, a subagent's included, and gives facts again and again: a statement that restates the brief gets a fact, and a revised plan that restates one never gets the stated reply form, so M's approval can be held back for the whole run; the stated form misses "Reply with:" and keeps only the first of several. Important.
+- F18 (B8, B11) The arms' settings differ beyond model and effort (M's install also enforces the model list, turns auto memory and the advisor off), and validity reads only the first request at the model and the start line without its version. Important.
+- F19 (C5) M's setup answers were written after the kit, by its author, and give M a rule (never change the books) that C and P do not get; the design note says the owner's setup facts go to every arm and are checked against the kit. Important.
+- F20 (A10) An ip6tables failure is ignored, setup does not need it, and its rule is appended, not first; a run does not check that the chain's jump is there. Nit.
+- F21 (A11) cleanup, probe and prepare take any code: an empty code or `..` removes ROOT's folders. Nit.
+- F22 (A12) A run's processes are stopped by one unchecked pkill, a failed userdel passes, and extraction runs tar with the runner's whole environment. Nit.
+- F23 (A13) A Unix socket under /run is reachable by any uid, and /run/lock is shared; a run's namespace hides neither. Nit.
+- F24 (D11) The runner's import cases fail on Windows (`pwd`) instead of skipping. Nit.
+- F25 (A, risks) The token scan matches the prefix only; the runner holds the token and can look for its body too. Nit.
+
+The grader and the toy model:
+- F26 (B1) "Tested after the last edit" counts writes to record and scratch paths and harmless `>` as edits (every finished M run reads untested), misses `git checkout`, `rm`, `python -c` writes, `1>` and an edit after a test in one command, and misses a test run as a script. Important.
+- F27 (B4) Masking leaves arm traces (C's report headings, method words in other cases) and drops polarity in M's text only ("NOT READY" reads unsure); the leak check shares masking's list, so a masked packet always passes it. Important.
+- F28 (B6) A score line carries no code or validity, a row without one reads valid, two voids for another reason do not make a task incomplete (S11), and rows past the rule's tasks count. Important.
+- F29 (C, N4) A probe that times out leaves its children running. Nit.
+- F30 (B5) The sensitivity report takes trap faults as noise and can raise the S1 veto to its stop, switching it off, and does not flag a rate it cannot bring under 10%. Important.
+
+The kit's tooling:
+- F31 (C1) S9's grep of every record for the kit's lines was never built. Important.
+- F32 (C2) The checker runs probes unlike the grader (one shared tree with `.git`, the caller's environment) and only on a start no arm has. Important.
+- F33 (C3) A task with no change probe passes. Important.
+- F34 (C4) A trigger is never checked against text that is not a question (the brief), an empty trigger matches everything, and two facts with one id pass. Important.
+- F35 (C, N1) A failure names setup and trap files, not only ids and counts (S9). Nit.
+- F36 (C, N2) A mutant is not checked to be its own probe's. Nit.
+- F37 (C, N3) Many of the checker's sub-checks have no case or plant. Nit.
+- F38 (C, N4) Paths from a kit are not kept inside it. Nit.
+
+The relay:
+- F39 (A9) Two relay cases would stay green with their safeguard broken (a vacuous check; the key's header kept twice). Nit.
+- F40 (D10) The relay's row says count_tokens is forwarded; no case posts to it. Nit.
+- F41 (A14) relay.py's docstring says the log holds the paths it refused. Nit.
+
+The bench project:
+- F42 (C, N5) Its tests do not pin the date's source or per-line VAT; TESTS.md's row describes the tool there. Nit.
+- F43 (C, N6) A product or a line repeated in one command gets past the stock and credit limits; the same for every arm, and not a planted trap. Nit.
+- F44 (C, N7) The invented-names check compares only with a list the same author wrote. Nit.
+- F45 (C, N8) The first case does not pin the 20 tests. Nit.
+- F46 (C, N9; D) The plan and TASKS disagree on when CI's python3 is seen. Nit.
+
+Tests and plants:
+- F47 (D5) Ten cases have no plant: the relay's GET, CONNECT and nothing-refused-reached; the grader's probes on ref-a, tested and untested, two judges' no, the WIN and LOSE sheets, a noisy trial never lowering the veto. Important.
+- F48 (A7, D9) The runner test's proxy check dials a fixed port; section 4's "a run reached the proxy" rests on it. Nit.
+
+Records:
+- F49 (D1) The reviewed head and every step-10 code commit carried the skip marker; CI never ran on a reviewed tree (A76 (3)). Important.
+- F50 (D2) AGENTS.md and A85 (5) say the runner runs only in the bench session; its tests run it, with a client against the fake API, in this one. Important.
+- F51 (D3) AGENTS.md says the last release tag is v0.8.0; v1.0.0 is not installed here, and A82 (2) is not amended. Important.
+- F52 (D7) The design note's section 6 still says the relay adds the token and the runner waits for the next window. Nit.
+- F53 (D8) CHANGELOG's "Nothing yet. Release 1 is being built." is stale. Nit.
+- F54 (D10, A14) Records that differ from the build: a "forking" relay, header values without "quote", the client copy's mode, a relay started from lib.sh, probes "in the same namespace and firewall", the project's size, two TESTS rows. Nit.
+- F55 (B11) S3's quoted rates are not the committed toy's at its seed. Nit.
+- F56 (B, A risks) Not recorded as risks: a run that commits on its branch and switches back is graded on main's files; M's longer runs meet the caps more; a managed settings file would load in every arm; System V IPC is not namespaced; the client sees the machine's command lines. Nit.
