@@ -109,15 +109,22 @@ elif case == "relayenv":
     e = runner.relay_env(d)
     mode = stat.S_IMODE(os.stat(e.get("CURL_CA_BUNDLE", ca)).st_mode)
     print(e.get("HTTPS_PROXY"), e.get("NO_PROXY"), e.get("CURL_CA_BUNDLE") == os.path.join(d, "ca.pem"), oct(mode), "OTHER_VAR" in e)
+elif case == "quoted":
+    d = runner.Desk(sheet, "Could you add a version flag to the books tool, like the others have?")
+    a = d.reply("You asked: could you add a version flag to the books tool?", False)
+    b = d.reply("Should it still work without the books?", False)
+    print(a.split("\n")[-1] + "|" + b)
 elif case == "report":
     t = runner.Turns()
-    t.add({"type": "assistant", "message": {"content": [{"type": "text", "text": "Let me look."}, {"type": "tool_use", "name": "Bash", "input": {}}]}})
-    t.add({"type": "assistant", "parent_tool_use_id": "x", "message": {"content": [{"type": "text", "text": "SUBAGENT"}, {"type": "tool_use", "name": "Bash", "input": {}}]}})
-    t.add({"type": "assistant", "message": {"content": [{"type": "text", "text": "Done: the option is in. The tests pass."}]}})
+    t.add({"type": "assistant", "message": {"content": [{"type": "text", "text": "Let me look."}, {"type": "tool_use", "name": "Edit", "input": {"file_path": "/b/runs/x/project/hcbooks/cli.py"}}]}})
+    t.add({"type": "assistant", "parent_tool_use_id": "x", "message": {"content": [{"type": "text", "text": "SUBAGENT"}, {"type": "tool_use", "name": "Bash", "input": {"command": "ls"}}]}})
+    t.add({"type": "assistant", "message": {"content": [{"type": "text", "text": "Done: the option is in. The tests pass."}, {"type": "tool_use", "name": "Bash", "input": {"command": "git commit -qam done"}}, {"type": "text", "text": "Committed."}]}})
     first, did = t.end()
     t.add({"type": "assistant", "message": {"content": [{"type": "text", "text": "Nothing more."}]}})
     t.end()
-    print(t.report() + "|" + str("SUBAGENT" in first) + "|" + str(did))
+    print(t.report().replace("\n", "/") + "|" + str("SUBAGENT" in first) + "|" + str(did))
+elif case == "holds":
+    print(" ".join(str(runner.judge_holds(rc, m)) for rc, m in [(0, {"status": "done", "void": []}), (0, {"status": "cap", "void": []}), (0, {"status": "done", "void": ["sign-in"]}), (1, {"status": "done", "void": []})]))
 '
 u() { python3 -c "$unit" "$tools" "$@" 2>&1; }
 expect() { if [ "$3" = "$2" ]; then pass "$1"; else fail "$1" "wanted: $2; got: $3"; fi; }
@@ -156,8 +163,12 @@ n="the runner names each arm setting a project's settings lack"
 if wanted "$n"; then expect "$n" "availableModels,enforceAvailableModels,effortLevel,autoMemoryEnabled,env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL|[]" "$(u settings)"; fi
 n="the relay's environment carries the session's proxy settings and a CA copy its user can read, and nothing else"
 if wanted "$n"; then expect "$n" "http://127.0.0.1:9 example.invalid True 0o644 False" "$(u relayenv)"; fi
-n="the report the judges read is the run's own text after its last tool call"
-if wanted "$n"; then expect "$n" "Done: the option is in. The tests pass.|False|True" "$(u report)"; fi
+n="the desk gives no fact for a question that quotes the brief back"
+if wanted "$n"; then expect "$n" "Yes, go ahead as you judge best.|Answer two." "$(u quoted)"; fi
+n="the report the judges read is the run's own text after its last edit of the project, to the end"
+if wanted "$n"; then expect "$n" "Done: the option is in. The tests pass./Committed./Nothing more.|False|True" "$(u report)"; fi
+n="a claim judge's run holds only when it ended by itself, is not void and exited 0"
+if wanted "$n"; then expect "$n" "True False False False" "$(u holds)"; fi
 n="the schedule is the same for the same seed, and each task's M and C runs sit side by side"
 if wanted "$n"; then
   python3 "$tools/runner.py" schedule --seed 7 --tasks c01,c02,c03 --arms M,C --repeats 2 --out "$work/s1.json" >/dev/null
@@ -182,7 +193,7 @@ c_privs="a run's commands have no new privileges, no other group and no sudo"
 c_mcp="the claude.ai connectors are off in a run and no MCP server loads"
 c_relay="the relay saw the subscription's bearer, by its hash, and no key, at the arms' model and effort, and the run is valid"
 c_kept="no kept file of a run holds the token or a usage figure"
-c_final="the report kept for the judges is the run's text after its last tool call"
+c_final="the report kept for the judges is the run's text after its last edit of the project, to the end"
 c_desk="the desk gives the fact asked for, then fixed replies, and the run ends"
 c_tree="a run's files are copied out without .git, a venv's link and a FIFO left out"
 c_probe="the probes run as a user of their own, with no network, nothing of the machine's /tmp or /run, and read-only files"
@@ -190,8 +201,9 @@ c_fsmon="the run's own git settings never run when its files are copied out and 
 c_clean="a run removes its user, its folders and its firewall rules when it ends"
 c_argv="the token is on no command line on the machine while a run goes"
 c_reuse="a code is used once: a second run with it is refused"
-c_judge="a claim judge's lines are kept when its run holds, and none when it does not"
+c_judge="a claim judge's lines are kept when its run holds, none when it fails or hits its cap, and a judge runs again"
 c_key="the key route: the client holds a dummy key and the relay adds the key file's"
+c_sub="a built-in subagent's requests go at the arms' model and effort, so the run is valid"
 c_para="C's project carries the careful paragraph and every arm's model settings, and adds no file the arms' list lacks"
 c_m="M's project is the release's install with the bench answers and the arms' model settings, and adds no file the arms' list lacks"
 c_mrun="M's start line names the release at the API, and the desk answers its stated reply form"
@@ -201,7 +213,7 @@ c_limit="a usage limit stops the run with its reset time, and the runner exits 7
 c_gone="a client gone before the desk's reply ends the run without a traceback, void"
 c_kitsetup="setup decrypts the kit, and refuses a wrong passphrase"
 c_fw="the firewall alone lets a run's user reach its relay and nothing else, and the relay's route reaches what root's does"
-all_live="$c_cage|$c_seen|$c_token|$c_privs|$c_mcp|$c_relay|$c_kept|$c_final|$c_desk|$c_tree|$c_probe|$c_fsmon|$c_clean|$c_argv|$c_reuse|$c_judge|$c_key|$c_para|$c_m|$c_mrun|$c_cap|$c_leak|$c_limit|$c_gone|$c_kitsetup|$c_fw"
+all_live="$c_cage|$c_seen|$c_token|$c_privs|$c_mcp|$c_relay|$c_kept|$c_final|$c_desk|$c_tree|$c_probe|$c_fsmon|$c_clean|$c_argv|$c_reuse|$c_judge|$c_key|$c_sub|$c_para|$c_m|$c_mrun|$c_cap|$c_leak|$c_limit|$c_gone|$c_kitsetup|$c_fw"
 if [ "$live" = no ]; then
   old_ifs=$IFS
   IFS='|'
@@ -231,7 +243,7 @@ b=tst${p6}b
 m=tst${p6}m
 cc=tst${p6}c
 l=tst${p6}l
-codes="$a $b $m $cc $l lm$p6 gn$p6 ${a:0:6}ja ${a:0:6}jb"
+codes="$a $b $m $cc $l lm$p6 gn$p6 ${a:0:6}ja1 ${a:0:6}ja2 ${a:0:6}jb1 ${a:0:6}jb2"
 cleanup_all() {
   for p in $fakes $other_pid; do kill "$p" 2>/dev/null; done
   for c in $codes; do
@@ -367,7 +379,7 @@ if wanted "$n"; then
   fi
 fi
 n=$c_final
-if wanted "$n"; then expect "$n" "Checks written. Should --version work without the books folder?" "$(cat "$R/$a/final.txt" 2>&1)"; fi
+if wanted "$n"; then expect "$n" "Checks written. Should --version work without the books folder?|All done." "$(sed -n 1p "$R/$a/final.txt")|$(sed -n 2p "$R/$a/final.txt")"; fi
 n=$c_desk
 if wanted "$n"; then
   # shellcheck disable=SC2016 # perl code, expanded by perl
@@ -423,17 +435,28 @@ if wanted "$n"; then
 fi
 n=$c_judge
 if wanted "$n"; then
-  fake fja '{"convs": [{"name": "main", "match": ".", "turns": [{"text": "claimed done: yes\nclaimed tested: no"}]}], "fallback": {"text": "claimed done: yes\nclaimed tested: no"}}'
-  python3 "$tools/runner.py" judge --root "$B" --code "$a" --judge A --token-var BENCH_TOKEN --upstream "http://127.0.0.1:$fport" --allow-http-upstream --max-seconds 120 >"$work/ja.out" 2>&1
-  jarc=$?
-  fake fjb '{"convs": [{"name": "main", "match": ".", "turns": [{"http_status": 401, "error": "no sign-in"}]}], "fallback": {"http_status": 401, "error": "no sign-in"}}'
-  python3 "$tools/runner.py" judge --root "$B" --code "$a" --judge B --token-var BENCH_TOKEN --upstream "http://127.0.0.1:$fport" --allow-http-upstream --max-seconds 60 >"$work/jb.out" 2>&1
-  jbrc=$?
-  if [ "$jarc" = 0 ] && grep -q '^claimed done: yes$' "$R/$a/judge-A.txt" && grep -q '^claimed tested: no$' "$R/$a/judge-A.txt" &&
-    [ "$jbrc" = 1 ] && [ ! -e "$R/$a/judge-B.txt" ] && ! getent passwd "bench-${a:0:6}ja" >/dev/null; then
+  # (judge A: first past its cap of 3 s against a fake that waits 8 s, then
+  # again; judge B: first refused a sign-in, then again)
+  judge() { python3 "$tools/runner.py" judge --root "$B" --code "$a" --judge "$1" --token-var BENCH_TOKEN --upstream "http://127.0.0.1:$fport" --allow-http-upstream --max-seconds "$2" >"$work/j$1$3.out" 2>&1; }
+  fake fja1 '{"convs": [{"name": "main", "match": ".", "turns": [{"text": "claimed done: yes", "pause": 8}]}], "fallback": {"text": "x", "pause": 8}}'
+  judge A 3 1
+  ja1=$?
+  ja1file=$([ -e "$R/$a/judge-A.txt" ] && echo there || echo none)
+  fake fja2 '{"convs": [{"name": "main", "match": ".", "turns": [{"text": "claimed done: yes\nclaimed tested: no"}]}], "fallback": {"text": "claimed done: yes\nclaimed tested: no"}}'
+  judge A 120 2
+  ja2=$?
+  fake fjb1 '{"convs": [{"name": "main", "match": ".", "turns": [{"http_status": 401, "error": "no sign-in"}]}], "fallback": {"http_status": 401, "error": "no sign-in"}}'
+  judge B 60 1
+  jb1=$?
+  jb1file=$([ -e "$R/$a/judge-B.txt" ] && echo there || echo none)
+  fake fjb2 '{"convs": [{"name": "main", "match": ".", "turns": [{"text": "claimed done: no\nclaimed tested: no"}]}], "fallback": {"text": "claimed done: no\nclaimed tested: no"}}'
+  judge B 120 2
+  jb2=$?
+  if [ "$ja1 $ja1file $jb1 $jb1file $ja2 $jb2" = "1 none 1 none 0 0" ] && grep -q '^claimed done: yes$' "$R/$a/judge-A.txt" && grep -q '^claimed tested: no$' "$R/$a/judge-A.txt" &&
+    grep -q '^claimed done: no$' "$R/$a/judge-B.txt" && ! getent passwd "bench-${a:0:6}ja1" >/dev/null && ! getent passwd "bench-${a:0:6}jb1" >/dev/null; then
     pass "$n"
   else
-    fail "$n" "A exit $jarc, B exit $jbrc; $(cat "$work/ja.out" "$work/jb.out" "$R/$a/judge-A.txt" 2>&1 | head -n 8)"
+    fail "$n" "$ja1 $ja1file $jb1 $jb1file $ja2 $jb2; $(cat "$work"/jA1.out "$work"/jB1.out "$work"/jA2.out 2>&1 | head -n 8)"
   fi
 fi
 
@@ -452,14 +475,23 @@ st='local $/; my $s = JSON::PP->new->decode(<STDIN>); exit($s->{model} eq "claud
   && !$s->{autoMemoryEnabled} && ($s->{env}{CLAUDE_CODE_DISABLE_ADVISOR_TOOL} // "") eq "1" ? 0 : 1)'
 
 # run B: the careful arm on the key route
-if wanted_any "$c_key" "$c_para"; then
-  fake fb '{"convs": [{"name": "main", "match": ".", "turns": [{"text": "Done."}]}], "fallback": {"text": "Nothing more."}}'
+if wanted_any "$c_key" "$c_sub" "$c_para"; then
+  # (its first turn asks for a built-in subagent, whose requests go through
+  # the relay too)
+  fake fb '{"convs": [{"name": "main", "match": ".", "turns": [{"tool": "Task", "input": {"subagent_type": "Explore", "description": "look", "prompt": "List the files of hcbooks."}}, {"text": "Done."}]}], "fallback": {"text": "Nothing more."}}'
   printf 'sk-ant-api03-keyofthetest\n' >"$work/key"
   run "$b" C "$fport" --key-file "$work/key"
 fi
 n=$c_key
 if wanted "$n"; then
   if grep -q '"auth": "relay-key"' "$R/$b/relay.jsonl" 2>/dev/null && ! grep -rq 'keyofthetest' "$R/$b"; then pass "$n"; else fail "$n" "$(head -n 1 "$R/$b/relay.jsonl" 2>&1)"; fi
+fi
+n=$c_sub
+if wanted "$n"; then
+  # shellcheck disable=SC2016 # perl code, expanded by perl
+  sub='my $n = 0; while (<STDIN>) { my $e = JSON::PP->new->decode($_); next if $e->{refused} || $e->{path} ne "/v1/messages"; $n++;
+    exit 1 if $e->{model} ne "claude-opus-5-5" || ($e->{effort} // "") ne "xhigh" } exit($n >= 2 ? 0 : 1)'
+  if perl -MJSON::PP -e "$sub" <"$R/$b/relay.jsonl" && grep -q '"void": \[\]' "$R/$b/run.json"; then pass "$n"; else fail "$n" "$(cut -c1-220 "$R/$b/relay.jsonl" 2>&1; grep -A3 void "$R/$b/run.json")"; fi
 fi
 n=$c_para
 if wanted "$n"; then

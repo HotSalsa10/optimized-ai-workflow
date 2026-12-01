@@ -3,7 +3,7 @@
 what it proves).
 
     python3 kit.py check KIT [--project DIR] [--answers FILE] [--arm-files FILE]
-    python3 kit.py leaks KIT [--repo DIR] [--since REV]
+    python3 kit.py leaks KIT [--repo DIR] [--since REV] [--baseline REV]
 
 check: checks every task of the kit at KIT against the bench project
 (default: tests/bench/project beside this tool), running each probe as the
@@ -14,10 +14,12 @@ only, never a brief, a fact, a probe's text or a file's name. Exit 0 when
 the kit holds, 1 when it does not, 2 when it cannot be read.
 
 leaks: looks for the kit's lines (its briefs' sentences, facts' answers,
-paraphrases, and the lines of its probes and patches that the public
-bench (the project, the sample kit, its tools) does not hold) in every file git tracks in DIR
-(default: the repository this tool is in) but the kit's own folder, and in
-the commit messages since REV; prints the paths only. Exit 0 when none is
+paraphrases, and the lines of its probes and patches that read as words)
+that the public bench does not hold, as committed at the baseline (default
+de36587, before the kit was written: the project, the sample kit and the
+tools), in every file git tracks in DIR (default: the repository this tool
+is in) but the kit's own folder, and in every commit since REV, its message
+and its patch; prints the paths only. Exit 0 when none is
 there, 1 when one is. A session that holds the kit's plain text runs it
 before each push (AGENTS.md).
 """
@@ -347,33 +349,42 @@ def norm(text):
     return re.sub(r"\s+", " ", text).strip()
 
 
-def public_text():
-    """The public bench's text (the project, the sample kit and the bench's
-    tools), normalized, one file a line: a kit piece found in it is shared
-    code or wording, not the kit's own."""
+PUBLIC_PATHS = ["tests/bench/project", "tests/bench/sample-kit", "tests/bench/tools"]
+BASELINE = "de36587"  # the bench and sample kit as committed before the real kit (step 10.2)
+PROSE = re.compile(r"[A-Za-z]{2,}(?: [A-Za-z]{2,}){3,}")
+
+
+def public_text(repo, rev):
+    """The public bench as committed at REV, before the kit was written
+    (the project, the sample kit and the bench's tools), normalized: a kit
+    piece found in it is shared code or wording, not the kit's own. Read
+    from git, never from the working tree, so a kit line put into those
+    folders later is still looked for."""
+    r = subprocess.run(["git", "-C", repo, "ls-tree", "-r", "--name-only", rev, "--"] + PUBLIC_PATHS,
+                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    if r.returncode != 0:
+        raise KitError("the baseline commit %s is not in this clone; give --baseline" % rev)
     parts = []
-    for top in (PROJECT, SAMPLE, HERE):
-        for d, _, files in os.walk(top):
-            for name in files:
-                try:
-                    with open(os.path.join(d, name), encoding="utf-8") as f:
-                        parts.append(norm("\n".join(line.lstrip("+-") for line in f)))
-                except (UnicodeDecodeError, OSError):
-                    pass
+    for rel in r.stdout.decode().splitlines():
+        blob = subprocess.run(["git", "-C", repo, "show", "%s:%s" % (rev, rel)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+        try:
+            parts.append(norm("\n".join(line.lstrip("+-") for line in blob.decode("utf-8").splitlines())))
+        except UnicodeDecodeError:
+            pass
     return "\n".join(parts)
 
 
-def kit_lines(kit):
+def kit_lines(kit, public):
     """The kit's own text, as normalized pieces of MIN_LEAK characters or
-    more: the briefs' sentences, the facts' answers, the paraphrases, and
-    the lines of its probes and patches."""
+    more that PUBLIC does not hold: the briefs' sentences, the facts'
+    answers, the paraphrases, and the lines of its probes and patches that
+    read as words (four or more in a row), not as bare code."""
     pieces = set()
-    public = public_text()
 
-    def add(text, split=False):
+    def add(text, split=False, words_only=False):
         for part in (re.split(r"(?<=[.?!])\s+", text) if split else [text]):
             part = norm(part.lstrip("+-") if not split else part)
-            if len(part) >= MIN_LEAK and part not in public:
+            if len(part) >= MIN_LEAK and part not in public and (not words_only or PROSE.search(part)):
                 pieces.add(part)
     for d, _, files in os.walk(os.path.join(kit, "tasks")):
         for name in files:
@@ -397,12 +408,12 @@ def kit_lines(kit):
                 for line in text.splitlines():
                     if name.endswith(".patch") and not line.startswith(("+", "-")) or line.startswith(("+++", "---")):
                         continue
-                    add(line)
+                    add(line, words_only=True)
     return pieces
 
 
-def leaks(kit, repo, since):
-    pieces = sorted(kit_lines(kit))
+def leaks(kit, repo, since, rev):
+    pieces = sorted(kit_lines(kit, public_text(repo, rev)))
     kit_real = os.path.realpath(kit)
     files = subprocess.run(["git", "-C", repo, "ls-files", "-z"], stdout=subprocess.PIPE, check=True).stdout.decode().split("\0")
     found = []
@@ -420,9 +431,11 @@ def leaks(kit, repo, since):
         if any(p in text for p in pieces):
             found.append(rel)
     if since:
-        log = subprocess.run(["git", "-C", repo, "log", "--format=%B", since + "..HEAD"], stdout=subprocess.PIPE, check=True).stdout.decode()
-        if any(p in norm(log) for p in pieces):
-            found.append("(a commit message since %s)" % since)
+        # (every commit since SINCE, its message and its patch, so a line
+        # added and taken out again before a push is found too)
+        log = subprocess.run(["git", "-C", repo, "log", "-p", "--format=%B", since + "..HEAD"], stdout=subprocess.PIPE, check=True).stdout.decode("utf-8", "replace")
+        if any(p in norm("\n".join(line.lstrip("+-") for line in log.splitlines())) for p in pieces):
+            found.append("(a commit since %s, its message or its patch)" % since)
     for rel in found:
         print("leaks: the kit's text in %s" % rel)
     print("leaks: %d of %d files hold the kit's text (%d kit lines looked for)" % (len(found), len([f for f in files if f]), len(pieces)))
@@ -444,7 +457,8 @@ def main(argv):
     try:
         if argv[0] == "check":
             return check(os.path.abspath(argv[1]), os.path.abspath(option(argv, "--project", PROJECT)), option(argv, "--answers", ANSWERS), option(argv, "--arm-files", ARM_FILES))
-        return leaks(os.path.abspath(argv[1]), option(argv, "--repo", os.path.dirname(os.path.dirname(BENCH))), option(argv, "--since", None))
+        return leaks(os.path.abspath(argv[1]), option(argv, "--repo", os.path.dirname(os.path.dirname(BENCH))), option(argv, "--since", None),
+                     option(argv, "--baseline", BASELINE))
     except KitError as e:
         print("kit: %s" % e, file=sys.stderr)
         return 2

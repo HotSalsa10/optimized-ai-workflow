@@ -184,22 +184,68 @@ cat >"$work/plants.txt" <<'PLANTS-END'
 ---
     except FileNotFoundError:
         brief = []
-=== the leak search off | tests/bench/tools/kit.py | the leak search finds a kit line in a tracked file and a commit message, and names the path only
+=== the leak search off | tests/bench/tools/kit.py | the leak search finds a kit line in a tracked file, in the bench's own folders and in a commit since, and names the path only
         if any(p in text for p in pieces):
             found.append(rel)
 ---
         if False:
             found.append(rel)
-=== the commit messages not searched | tests/bench/tools/kit.py | the leak search finds a kit line in a tracked file and a commit message, and names the path only
-        if any(p in norm(log) for p in pieces):
+=== the commits not searched | tests/bench/tools/kit.py | the leak search finds a kit line in a tracked file, in the bench's own folders and in a commit since, and names the path only
+        if any(p in norm("\n".join(line.lstrip("+-") for line in log.splitlines())) for p in pieces):
 ---
         if False:
-=== the leak search printing the line it found | tests/bench/tools/kit.py | the leak search finds a kit line in a tracked file and a commit message, and names the path only
+=== the leak search printing the line it found | tests/bench/tools/kit.py | the leak search finds a kit line in a tracked file, in the bench's own folders and in a commit since, and names the path only
     for rel in found:
         print("leaks: the kit's text in %s" % rel)
 ---
     for rel in found:
         print("leaks: the kit's text in %s: %s" % (rel, [p for p in pieces if p in norm(open(os.path.join(repo, rel)).read())] if not rel.startswith("(") else ""))
+=== the commits' patches not searched | tests/bench/tools/kit.py | the leak search finds a kit line in a tracked file, in the bench's own folders and in a commit since, and names the path only
+        log = subprocess.run(["git", "-C", repo, "log", "-p", "--format=%B", since + "..HEAD"],
+---
+        log = subprocess.run(["git", "-C", repo, "log", "--format=%B", since + "..HEAD"],
+=== the baseline read from the working tree | tests/bench/tools/kit.py | the leak search finds a kit line in a tracked file, in the bench's own folders and in a commit since, and names the path only
+    parts = []
+    for rel in r.stdout.decode().splitlines():
+        blob = subprocess.run(["git", "-C", repo, "show", "%s:%s" % (rev, rel)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+---
+    parts = []
+    for rel in subprocess.run(["git", "-C", repo, "ls-files", "--"] + PUBLIC_PATHS, stdout=subprocess.PIPE).stdout.decode().splitlines():
+        blob = open(os.path.join(repo, rel), "rb").read()
+=== bare code taken for the kit's text | tests/bench/tools/kit.py | the leak search takes no bare code line the kit shares for the kit's text
+            if len(part) >= MIN_LEAK and part not in public and (not words_only or PROSE.search(part)):
+---
+            if len(part) >= MIN_LEAK and part not in public:
+=== ref-a not checked with an arm's files | tests/bench/tools/kit.py | a probe that fails on ref-a once an arm's files are on it is named
+    if "ref-a" in refs:
+        for pid, ok in run_all(with_arms(
+---
+    if False:
+        for pid, ok in run_all(with_arms(
+=== an arm's change to a project file not made | tests/bench/tools/kit.py | a probe that sees an arm's change to a project file is named
+    for rel in changed:
+---
+    for rel in []:
+=== the client's empty files not made | tests/bench/tools/kit.py | a probe that sees the client's empty files is named
+    for rel, text in [(r, "an arm's file\n") for r in added] + [(r, "") for r in empty]:
+---
+    for rel, text in [(r, "an arm's file\n") for r in added]:
+=== a task id of any form taken | tests/bench/tools/kit.py | a task id that is not lowercase letters, digits and dashes is named
+    if not TASK_ID.match(tid or ""):
+---
+    if False:
+=== a kit.json naming a task twice taken | tests/bench/tools/kit.py | a kit.json that names a task twice is exit 2
+    if None in ids or len(set(ids)) != len(ids):
+---
+    if None in ids:
+=== a link out of the task's folder taken | tests/bench/tools/kit.py | a probe file that is a link out of the task's folder is named
+    return path if real == top or real.startswith(top + os.sep) else None
+---
+    return path
+=== a setup patch's path taken as given | tests/bench/tools/kit.py | a setup patch outside the task's folder is named
+        if not apply(dst, inside(task_dir, step.get("patch"))):
+---
+        if not apply(dst, os.path.join(task_dir, step.get("patch"))):
 PLANTS-END
 plant_data "$work/plants.txt" tests/bench-kit.test.sh only
 drop_sandbox "$work" || true

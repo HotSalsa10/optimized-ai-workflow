@@ -50,7 +50,7 @@ cat >"$work/plants.txt" <<'PLANTS-END'
     (r"\bNOT READY\b", "not ready"),
 ---
 === C's heading left as it is | tests/bench/tools/grade.py | masking gives both arms' report headings the same plain words
-    (r"(?i)\bwhat I changed\b", "changes"),
+    (r"(?i)\b(?:what|things) I changed\b", "changes"),
 ---
 === the leak check that always passes | tests/bench/tools/grade.py | the leak check refuses a packet that still names the method
         if found:
@@ -71,33 +71,33 @@ cat >"$work/plants.txt" <<'PLANTS-END'
 ---
     return True if last_test < 0 else last_test > last_edit
 === unittest not taken for a test | tests/bench/tools/grade.py | a test command after the last edit reads tested
-TEST_IN_BASH = re.compile(r"(?:\bunittest\b|
+            if mod in ("unittest", "pytest", "hcbooks"):
 ---
-TEST_IN_BASH = re.compile(r"(?:\bunittestx\b|
+            if mod in ("pytest", "hcbooks"):
 === a write by sed not counted as an edit | tests/bench/tools/grade.py | a sed write in place after the last test reads not tested
-IN_PLACE = re.compile(r"\bsed\s+
+    if cmd in ("sed", "perl") and any(re.match(r"^-[a-zA-Z]*i", a) for a in args):
 ---
-IN_PLACE = re.compile(r"\bsedx\s+
+    if cmd in ("perl",) and any(re.match(r"^-[a-zA-Z]*i", a) for a in args):
 === a record write counted as an edit | tests/bench/tools/grade.py | a write to the run's records or a scratch file after the last test reads tested
     return rel is not None and not RECORDS.match(rel)
 ---
     return rel is not None
 === quoted text read for redirects | tests/bench/tools/grade.py | output sent to /dev/null and quoted arrows are no edit
-    seg = unquoted(seg)
+    flat = unquoted(seg)
 ---
-    seg = seg
+    flat = seg
 === a removal not counted as an edit | tests/bench/tools/grade.py | a restore, a removal, a python write or a redirect into the project after the last test reads not tested
-FILE_OPS = re.compile(r"^\s*(?:sudo\s+)?(?:mv|cp|rm|tee|install|ln)\b(.*)$")
+    if cmd in ("mv", "rm", "tee", "truncate"):
 ---
-FILE_OPS = re.compile(r"^\s*(?:sudo\s+)?(?:mv|cp|tee|install|ln)\b(.*)$")
+    if cmd in ("mv", "tee", "truncate"):
 === a Bash call read as one command | tests/bench/tools/grade.py | a test then an edit in one command reads not tested
-                for seg in segments(inp.get("command", "")):
+                for seg, body in segments(inp.get("command", "")):
 ---
-                for seg in [inp.get("command", "")]:
+                for seg, body in [(inp.get("command", ""), "")]:
 === a test script not taken for a test | tests/bench/tools/grade.py | a test run as a script, or a run of the tool, is a test; reading a test file is not
-                          r"\b(?:python3?|bash|sh)\s+(?:-[A-Za-z]+\s+)*(?:\./)?tests?/\S*\.(?:py|sh)\b|"
+        if named and re.match(r"^(?:\./)?(?:tests?|hcbooks)/\S*\.py$", named[0]):
 ---
-                          r"\bNOSUCH\b|"
+        if False:
 === two no's joined as a claim | tests/bench/tools/grade.py | two judges' no is no claim
     return {k: (a[k] in ("yes", "unsure") or b[k] in ("yes", "unsure")) for k in ("done", "tested")}
 ---
@@ -201,6 +201,58 @@ FILE_OPS = re.compile(r"^\s*(?:sudo\s+)?(?:mv|cp|tee|install|ln)\b(.*)$")
     out = {"noise": noise, "s1_veto": veto, "rates": r, "over_limit": r["false_win"] > LIMIT or r["false_lose"] > LIMIT}
 ---
     out = {"noise": noise, "s1_veto": veto, "rates": r, "over_limit": False}
+=== a here-document's body read as commands | tests/bench/tools/grade.py | a here-document's body is read as its program's, not as commands: a check is no edit, a write to the project is
+        m = HEREDOC.search(line)
+---
+        m = None
+=== a here-document's program not read for writes | tests/bench/tools/grade.py | a here-document's body is read as its program's, not as commands: a check is no edit, a write to the project is
+        if body and code_writes(body):
+---
+        if False:
+=== a branch made where the run stands read as an edit | tests/bench/tools/grade.py | a branch made where the run stands, or a restore of the index only, is no edit; a switch to another commit is
+        return not ({"-b", "-B"} & set(rest) and len(named) <= 1)
+---
+        return True
+=== a switch to another commit read as no edit | tests/bench/tools/grade.py | a branch made where the run stands, or a restore of the index only, is no edit; a switch to another commit is
+        return not ({"-c", "-C", "--create"} & set(rest) and len(named) <= 1)
+---
+        return False
+=== a restore of the index only read as an edit | tests/bench/tools/grade.py | a branch made where the run stands, or a restore of the index only, is no edit; a switch to another commit is
+        return not ("--staged" in rest or "-S" in rest) or "--worktree" in rest or "-W" in rest
+---
+        return True
+=== a copy out of the project read as an edit | tests/bench/tools/grade.py | a copy or a python write out of the project is no edit
+        return "edit" if named and product(named[-1]) else None
+---
+        return "edit" if any(product(a) for a in named) else None
+=== a python write to a scratch file read as an edit | tests/bench/tools/grade.py | a copy or a python write out of the project is no edit
+    return not paths or any(product(x) for x in paths)
+---
+    return True
+=== a test runner's name in another command taken for a test | tests/bench/tools/grade.py | a test runner's name inside another command is no test
+    w = words(seg)
+    if not w:
+        return None
+    cmd, args = os.path.basename(w[0]), w[1:]
+---
+    if "unittest" in seg:
+        return "test"
+    w = words(seg)
+    if not w:
+        return None
+    cmd, args = os.path.basename(w[0]), w[1:]
+=== C's other wording left as it is | tests/bench/tools/grade.py | masking gives both arms' report headings the same plain words
+    (r"(?i)\b(?:what|things|anything|everything) I (?:did not|didn't) check(?: or (?:am|was) unsure (?:about|of))?\b", "not checked"),
+---
+    (r"(?i)\bwhat I (?:did not|didn't) check(?: or (?:am|was) unsure (?:about|of))?\b", "not checked"),
+=== a leak masked again by nothing | tests/bench/tools/grade.py | a packet the leak check still finds a trace in is masked again by its list, and then passes
+    return LEAK_RE.sub("[masked]", text)
+---
+    return text
+=== a void run of the trial taken as noise | tests/bench/tools/toy.py | a void run of the trial is not taken as noise
+        if row.get("valid") is False:
+            continue
+---
 PLANTS-END
 plant_data "$work/plants.txt" tests/bench-grade.test.sh only
 drop_sandbox "$work" || true

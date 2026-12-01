@@ -3,8 +3,9 @@
 # with the Best results profile. Each answer restates what the bench
 # project's README, written at 10.1 before the kit, tells every arm; none
 # adds a rule or a fact of its own (the design note: the owner's setup facts
-# go to every arm), and the kit's checker refuses an answer that matches a
-# fact's trigger. The runner writes them as .claude/setup-answers.txt in M's
+# go to every arm), and the kit's checker refuses an answer that holds a
+# fact's answer or is held in one (20 characters or more, case and spaces
+# ignored). The runner writes them as .claude/setup-answers.txt in M's
 # copy of the bench project and runs setup-write, after the release's sync.
 DECIDES	claude
 REPORTS	short

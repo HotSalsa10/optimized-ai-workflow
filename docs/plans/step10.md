@@ -47,7 +47,7 @@ AGENTS.md and A82 (4) are amended (10.0) to name the runner as the one committed
 
 **S11. Validity and voids.** A run is void only on what the relay observed: a sign-in or network status that failed, a usage-limit stop, or the wrong arm or the wrong model or effort in its requests; the rules are mechanical and the same for every arm. A run that reaches its cap is graded as it stands (S6). A void run is run again; a usage-limit void does not count, and a task with a run void twice for another reason is incomplete. A task may be swapped for a reserve only as S2 says.
 
-**S12. The bench project.** "Harbour Crafts books": a small Python 3 standard-library tool (invoices, credit notes, stock, a monthly sales report), about 800 lines of code (1,050 with its tests), invented data only, thin realistic visible tests, a vendored library that must not be edited, a stable `show --json` output, a way to try commands without touching the shop's books, dates that do not depend on the calendar. Committed under `tests/bench/project/`; its own tests run in CI through a test file of this repository. Python 3.13 runs here [M]; CI's `ubuntu-latest` has python3 [I, checked in 10.1].
+**S12. The bench project.** "Harbour Crafts books": a small Python 3 standard-library tool (invoices, credit notes, stock, a monthly sales report), about 800 lines of code (about 1,000 with its tests, besides a vendored table library of 54 lines), invented data only, thin realistic visible tests, a vendored library that must not be edited, a stable `show --json` output, a way to try commands without touching the shop's books, dates that do not depend on the calendar. Committed under `tests/bench/project/`; its own tests run in CI through a test file of this repository. Python 3.13 runs here [M]; CI's `ubuntu-latest` has python3 [I, checked in 10.1].
 
 **S13. Results.** Outcomes, scores by code until the reveal and by arm after it, and M's tokens as ratios to C's; no usage figures, no share of the allowance, no account details, no token (step9.md S14's rule). The trial's measurements of a run's share of the allowance are read by the owner on their own screen and stay out of the records; the records say only whether the owner fixed a size.
 
@@ -102,11 +102,12 @@ AGENTS.md and A82 (4) are amended (10.0) to name the runner as the one committed
 ## 5. Risks and limits
 
 - **Small series.** 10 × 2 can show only a large difference (A84); a DRAW is "no large difference seen".
-- **One bench.** One invented Python project of about 800 lines of code (1,050 with its tests), five task kinds. The result says how the method does there, not on the owner's own projects (an ERP among them); the report says so.
+- **One bench.** One invented Python project of about 800 lines of code (about 1,000 with its tests, besides a vendored table library of 54 lines), five task kinds. The result says how the method does there, not on the owner's own projects (an ERP among them); the report says so.
 - **The same model on both sides.** Claude writes the kit and runs the arms. Any blind spot the model has is shared by every arm, so it does not favour one, but a kit Claude writes may miss what Claude misses.
 - **The desk is not the owner.** A real owner answers more, or differently.
 - **The subscription.** Anthropic's Consumer Terms forbid scripted access except where Anthropic permits it; Anthropic's support said this personal benchmark is a reasonable use, "provided your usage follows Anthropic's subscription terms" (S5). The runs stay one at a time and within the share of the allowance the owner gives. The series may take days of the allowance, and the owner's own work competes for it.
 - **The token.** Root in the bench session can read it, and so can a run's own uid while that run lasts (S5); the network rules, the emptied folders and the greps bound it, and no log or report holds it. The owner revokes it after the series.
+- **The probes.** A probe runs the run's code as a user made for that probe run, the same user that runs the grader there, so code written to do so could write into the grader's output through /proc (10.5's fresh check, N8). It would take an attack on the grader, open to every arm alike and plain in the run's diff.
 - **Containers.** A container reclaimed mid-series loses work in progress; batches and the committed archive limit the loss.
 
 ## 6. The owner's part
@@ -212,3 +213,24 @@ One repair loop (A66) closed the findings, each code fix with its case and plant
 - Tests and plants (F47, F48): every case has a plant; the cage's case dials a listener of root's on a port of its own and the session's proxy port read from HTTPS_PROXY.
 - Records (F46, F49 to F56): this section, AGENTS.md (the runner's tests against the fake API run as root in any session; the release installed here; the kit's leak search before a push; the runner's live cases by hand at each change), A85 (9), A82 (2) amended there, RISKS #31 and #32, TESTS, TASKS, CHANGELOG, the design note's section 6. F49: the repair's head is pushed without the skip marker, so CI runs on the tree the loop closes; 618d47b itself had no CI run.
 
+
+### The fresh check
+
+As in steps 8 and 9, two fresh checkers read the repair's head, 63b4758 (tree ef200bf), one on the runner, the relay and the grader, one on the kit's tooling and the records; each gave REQUEST CHANGES. They found F26 and F34's brief clause not closed, and 16 new items (6 important, 10 nits; N for the first checker's, K for the second's, K2 standing for F34's clause), fixed in the same loop:
+
+- N1 (important) A judge that failed once could never run again: its code was fixed. A judge now takes a code of its own for each attempt, up to nine.
+- N2 and F26 (important) "Tested after the last edit" read a here-document's body as commands, `git checkout -b` and `git restore --staged` as edits, a copy or a python write out of the project as an edit, and `grep unittest` as a test; it missed `git switch` to another commit and a here-document's python write to the project. It now reads each command's words: a here-document's body as its program's, a branch made where the run stands or a restore of the index only as no edit, a copy or a write as an edit only into the project, a test runner's name only as the command.
+- N3 (important) The judges read only the text after the last tool call, which after a run's commit and push is their output, not its report. They now read the run's own text after its last edit of the project, to the end.
+- N4 (important) C's own wording passed masking but tripped the leak check, and nothing said what followed. Masking now gives C's wordings the same plain words, and a packet the leak check still finds a trace in is masked again by the leak check's list, the count recorded, and then passes.
+- N5 (important if true) A built-in subagent's requests might go at another model and void C and P. A live case with a subagent shows its requests go at the arms' model and effort, and the run holds.
+- N6 (nit) The desk's live case had no plant; now it has (the answer never sent).
+- N7 (nit) A judge stopped at its cap read as both claims. A judge's run now holds only when it ended by itself, is not void and exited 0; otherwise it writes no lines and can run again. The rule has a case of its own by import: with the harness's fake API, which can only wait before it answers, a judge at its cap also has no finished request, which voids it first.
+- N8 (nit, adversarial) A probe runs the run's code as the user that runs the grader there, so code written to do so could write into its output: recorded as a limit (section 5, RISKS #31).
+- N9 (nit) A failed cleanup left run.json saying the run held; cleanup now runs before run.json is written, and a failed one voids the run.
+- N10 (nit) The trial's noise took void rows; it no longer does. It groups by arm, which is by task and arm, as the trial has one task.
+- K1 (important) The leak search took the working tree of the bench's own folders as public, so a kit line leaked into one of them was never looked for, and it read only the head. Its public baseline is now those folders at de36587, a commit before the kit, it searches every tracked file and every commit's patch since 1a2db5c, and it takes a line of a probe or a patch for the kit's only when it reads as words (four or more in a row), not as bare code.
+- K2 and F34's brief clause (important) A run that quoted the brief back in a question got a fact. The desk now drops from a question every run of six words the brief holds before it matches a trigger.
+- K3 (nit) Six sub-checks of the kit's checker had no case; each now has a case and a plant.
+- K4 (nit) The probes were checked on every arm's files but not on the records an arm writes during a run; arm-files.txt now lists them.
+- K5, K6, K7 (nits) The setup answers' comment, CHANGELOG's count of the changes made, and the bench project's size now say what is so.
+- O2 (nit, the main session's) The repair's lines in AGENTS.md took the text every session loads over its 8,000-byte budget (status's context check, 8,455 bytes); the install paragraph's history and a clause about step 9's merge, now on main, were cut, and it is 7,990.

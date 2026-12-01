@@ -53,7 +53,9 @@ environment, killed with its children past its time):
 3. every setup patch applies;
 4. the task has a `change` probe; every `change` probe fails on the start,
    and every `keep` probe passes; and every probe gives the same result once
-   every arm's files (`tests/bench/arm-files.txt`) are on the start;
+   every arm's files (`tests/bench/arm-files.txt`: what each arm's setup
+   adds or changes, the records an arm writes during a run, and the empty
+   files the client's sandbox makes) are on the start;
 5. every probe passes on ref-a and on ref-b, and on ref-a with every arm's
    files on it;
 6. every trap fails at least one probe;
@@ -73,6 +75,9 @@ fact, a probe's text or a file's name, so its output can go into the
 records.
 
 `kit.py leaks KIT` looks for the kit's own lines in every file git tracks
-and in the commit messages since a commit, and prints only the paths that
-hold one; a session that holds the kit's plain text runs it before each
-push (AGENTS.md).
+and in every commit since a commit (`--since`), its message and its patch,
+and prints only the paths that hold one. A line the bench's own public
+folders (the project, the sample kit and the tools) held at de36587, a
+commit before the kit, is not looked for, nor a line of a probe or a patch
+that is bare code rather than words (four or more in a row). A session
+that holds the kit's plain text runs it before each push (AGENTS.md).

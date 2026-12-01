@@ -38,9 +38,9 @@ cat >"$work/units.txt" <<'PLANTS-END'
 ---
                if False]
 === a fact given for a statement | tests/bench/tools/runner.py | the desk gives no fact for a statement that asks nothing
-        asked = "\n".join(line for line in text.splitlines() if "?" in line)
+        asked = "\n".join(unquote(line, self.grams) for line in text.splitlines() if "?" in line)
 ---
-        asked = text
+        asked = "\n".join(unquote(line, self.grams) for line in text.splitlines())
 === a fact given again | tests/bench/tools/runner.py | the desk gives each fact once, then the stated reply form
                if fid not in self.given and any(t.search(asked) for t in triggers)]
 ---
@@ -109,14 +109,14 @@ STATED_FORM = re.compile(r"\b(?:reply|answer|type|say|send|respond)\b\s*[`\"'*]*
     elif not capped and msgs[-1].get("status") != 200:
 ---
     elif msgs[-1].get("status") != 200:
-=== the run's last words taken for its report | tests/bench/tools/runner.py | the report the judges read is the run's own text after its last tool call
+=== the run's last words taken for its report | tests/bench/tools/runner.py | the report the judges read is the run's own text after its last edit of the project, to the end
     def report(self):
-        last = max(
+        for kind in ("edit", "tool"):
 ---
     def report(self):
-        return self.turns[-1][0]
-        last = max(
-=== a subagent's text read as the run's | tests/bench/tools/runner.py | the report the judges read is the run's own text after its last tool call
+        return "\n".join(t for k, t in self.items[-1:] if k == "text")
+        for kind in ("edit", "tool"):
+=== a subagent's text read as the run's | tests/bench/tools/runner.py | the report the judges read is the run's own text after its last edit of the project, to the end
         if event.get("parent_tool_use_id"):
             return
 ---
@@ -149,6 +149,26 @@ STATED_FORM = re.compile(r"\b(?:reply|answer|type|say|send|respond)\b\s*[`\"'*]*
     rng = random.Random(args.seed)
 ---
     rng = random.Random()
+=== the brief quoted back taken for a question | tests/bench/tools/runner.py | the desk gives no fact for a question that quotes the brief back
+        asked = "\n".join(unquote(line, self.grams) for line in text.splitlines() if "?" in line)
+---
+        asked = "\n".join(line for line in text.splitlines() if "?" in line)
+=== the report from the last tool call, not the last edit | tests/bench/tools/runner.py | the report the judges read is the run's own text after its last edit of the project, to the end
+        for kind in ("edit", "tool"):
+---
+        for kind in ("tool",):
+=== a judge at its cap read as holding | tests/bench/tools/runner.py | a claim judge's run holds only when it ended by itself, is not void and exited 0
+    return rc == 0 and not meta.get("void") and meta.get("status") == "done"
+---
+    return rc == 0 and not meta.get("void")
+=== a void judge read as holding | tests/bench/tools/runner.py | a claim judge's run holds only when it ended by itself, is not void and exited 0
+    return rc == 0 and not meta.get("void") and meta.get("status") == "done"
+---
+    return rc == 0 and meta.get("status") == "done"
+=== a judge's failed exit read as holding | tests/bench/tools/runner.py | a claim judge's run holds only when it ended by itself, is not void and exited 0
+    return rc == 0 and not meta.get("void") and meta.get("status") == "done"
+---
+    return not meta.get("void") and meta.get("status") == "done"
 PLANTS-END
 cat >"$work/live.txt" <<'PLANTS-END'
 === the firewall's catch-all left out | tests/bench/tools/runner.py | the firewall alone lets a run's user reach its relay and nothing else
@@ -203,10 +223,10 @@ ARM_SETTINGS = {"model": MODEL, "availableModels": [MODEL], "enforceAvailableMod
                 out.write(json.dumps(scrub(event)) + "\n")
 ---
                 out.write(line)
-=== the run's last words kept for the judges | tests/bench/tools/runner.py | the report kept for the judges is the run's text after its last tool call
+=== the run's last words kept for the judges | tests/bench/tools/runner.py | the report kept for the judges is the run's text after its last edit of the project, to the end
         final = turns.report()
 ---
-        final = turns.turns[-1][0] if turns.turns else ""
+        final = turns.items[-1][1] if turns.items else ""
 === no scan of the kept files | tests/bench/tools/runner.py | a kept file holding a token's prefix is named, and the runner exits 3
             if PREFIX_RE.search(data) or any(n in data for n in needles):
 ---
@@ -269,11 +289,11 @@ PROBE_NS = ('set -e; for d in /home; do
     for used in used_paths:
 ---
     for used in []:
-=== a void judge's lines kept | tests/bench/tools/runner.py | a claim judge's lines are kept when its run holds, and none when it does not
-        if rc != 0 or jmeta.get("void"):
+=== a void judge's lines kept | tests/bench/tools/runner.py | a claim judge's lines are kept when its run holds, none when it fails or hits its cap, and a judge runs again
+        if not judge_holds(rc, jmeta):
 ---
-        if False:
-=== a judge's user left behind | tests/bench/tools/runner.py | a claim judge's lines are kept when its run holds, and none when it does not
+        if rc != 0:
+=== a judge's user left behind | tests/bench/tools/runner.py | a claim judge's lines are kept when its run holds, none when it fails or hits its cap, and a judge runs again
     finally:
         cleanup_code(args.root, jcode)
     return 0
@@ -347,6 +367,18 @@ START_VERSION = re.compile(rb"METHOD-ACTIVE-NONE (v[0-9][0-9A-Za-z.+-]{0,30})")
 ---
             if False:
                 raise RunError("the kit does not decrypt")
+=== the desk's answer never sent | tests/bench/tools/runner.py | the desk gives the fact asked for, then fixed replies, and the run ends
+                        proc.stdin.write(user_message(answer))
+---
+                        proc.stdin.write(user_message(FIXED_REPLY))
+=== a judge that failed never run again | tests/bench/tools/runner.py | a claim judge's lines are kept when its run holds, none when it fails or hits its cap, and a judge runs again
+    for attempt in range(1, 10):
+---
+    for attempt in range(1, 2):
+=== subagents sent at another effort | tests/bench/tools/runner.py | a built-in subagent's requests go at the arms' model and effort, so the run is valid
+                "autoMemoryEnabled": False, "env": {"CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1"}}
+---
+                "autoMemoryEnabled": False, "env": {"CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1", "CLAUDE_CODE_SUBAGENT_EFFORT": "low"}}
 PLANTS-END
 plant_data "$work/units.txt" tests/bench-runner.test.sh only
 if [ -z "$why" ]; then

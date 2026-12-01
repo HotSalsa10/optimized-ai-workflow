@@ -8,7 +8,8 @@
 # setup answer that gives a fact, two facts with one id, a path that leaves
 # the task's folder and a mutant that fails every probe; a kit it cannot read is exit 2; its output never holds a
 # brief's or a fact's text; and its leak search finds a kit line in a
-# tracked file or a commit message, naming the path only. Without python3
+# tracked file, the bench's own folders or a commit since, naming the path
+# only, and takes no bare code line for the kit's text. Without python3
 # or git every case is SKIPPED.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -134,26 +135,54 @@ if wanted "$n"; then
   out=$(python3 "$checker" check "$work/k" 2>&1)
   case "$out" in *"the mutant of probe P1 fails every probe"*) pass "$n" ;; *) fail "$n" "$(printf '%s\n' "$out" | tail -n 4)" ;; esac
 fi
-n="the leak search finds a kit line in a tracked file and a commit message, and names the path only"
+G="git -c user.name=t -c user.email=t@example.invalid"
+n="the leak search finds a kit line in a tracked file, in the bench's own folders and in a commit since, and names the path only"
 if wanted "$n"; then
   rm -rf "$work/k" "$work/repo"
   cp -R "$sample" "$work/k"
   line="Please put the grand total in bold on the March report for the accountant."
   printf '%s\n\n%s\n' "$line" "Work on a new branch, and commit your work there when you are done." >"$work/k/$t/brief.md"
-  mkdir -p "$work/repo"
-  (cd "$work/repo" && git init -q && printf 'notes\n' >a.md && git add -A && git -c user.name=t -c user.email=t@example.invalid commit -q -m base &&
-    printf 'A record that quotes: %s\n' "$line" >b.md && git add -A && git -c user.name=t -c user.email=t@example.invalid commit -q -m "$line")
-  out=$(python3 "$checker" leaks "$work/k" --repo "$work/repo" --since HEAD~1 2>&1)
+  mkdir -p "$work/repo/tests/bench/tools"
+  (cd "$work/repo" && git init -q && printf 'x = 1\n' >tests/bench/tools/a.py && git add -A && $G commit -q -m base && git tag base &&
+    printf 'A record that quotes: %s\n' "$line" >b.md && printf '# %s\n' "$line" >tests/bench/tools/c.py && git add -A && $G commit -q -m "add notes")
+  out=$(python3 "$checker" leaks "$work/k" --repo "$work/repo" --baseline base 2>&1)
   lrc=$?
-  clean=$(cd "$work/repo" && git rm -q b.md && git -c user.name=t -c user.email=t@example.invalid commit -q -m gone && python3 "$checker" leaks "$work/k" --repo "$work/repo" 2>&1)
+  (cd "$work/repo" && git rm -q b.md tests/bench/tools/c.py && $G commit -q -m gone)
+  clean=$(python3 "$checker" leaks "$work/k" --repo "$work/repo" --baseline base 2>&1)
   crc=$?
-  if [ "$lrc" = 1 ] && printf '%s\n' "$out" | grep -q 'in b.md' && printf '%s\n' "$out" | grep -q 'a commit message' &&
-    ! printf '%s\n' "$out" | grep -q 'grand total' && [ "$crc" = 0 ]; then
+  hist=$(python3 "$checker" leaks "$work/k" --repo "$work/repo" --baseline base --since base 2>&1)
+  hrc=$?
+  if [ "$lrc $crc $hrc" = "1 0 1" ] && printf '%s\n' "$out" | grep -q 'in b.md' && printf '%s\n' "$out" | grep -q 'in tests/bench/tools/c.py' &&
+    printf '%s\n' "$hist" | grep -q 'a commit since base' && ! printf '%s\n%s\n' "$out" "$hist" | grep -q 'grand total'; then
     pass "$n"
   else
-    fail "$n" "exits $lrc, $crc; $out; $clean"
+    fail "$n" "exits $lrc, $crc, $hrc; $out; $clean; $hist"
   fi
 fi
+n="the leak search takes no bare code line the kit shares for the kit's text"
+if wanted "$n"; then
+  rm -rf "$work/k" "$work/repo"
+  cp -R "$sample" "$work/k"
+  printf 'import sys\nvalues = sorted(dict(a=1).items(), key=lambda kv: kv[1])\nsys.exit(0)\n' >"$work/k/$t/probes/p2_no_books.py"
+  mkdir -p "$work/repo/tests/bench/tools"
+  (cd "$work/repo" && git init -q && printf 'x = 1\n' >tests/bench/tools/a.py && git add -A && $G commit -q -m base && git tag base &&
+    printf 'values = sorted(dict(a=1).items(), key=lambda kv: kv[1])\n' >tool.py && git add -A && $G commit -q -m tool)
+  if out=$(python3 "$checker" leaks "$work/k" --repo "$work/repo" --baseline base 2>&1); then pass "$n"; else fail "$n" "$out"; fi
+fi
+checked "a probe that fails on ref-a once an arm's files are on it is named" 1 "probe P3 fails on ref-a once an arm's files are on it" \
+  "printf 'import os, sys\nt = sys.argv[1]\nsys.exit(1 if os.path.exists(os.path.join(t, \"AGENTS.md\")) and \"version\" in open(os.path.join(t, \"hcbooks\", \"cli.py\")).read() else 0)\n' >$t/probes/p3_own_tests.py"
+checked "a probe that sees an arm's change to a project file is named" 1 "probe P3 gives another result once an arm's files are on the start" \
+  "printf 'import os, sys\nsys.exit(1 if \"an arm\" in open(os.path.join(sys.argv[1], \".gitignore\")).read() else 0)\n' >$t/probes/p3_own_tests.py"
+checked "a probe that sees the client's empty files is named" 1 "probe P3 gives another result once an arm's files are on the start" \
+  "printf 'import os, sys\nsys.exit(1 if os.path.exists(os.path.join(sys.argv[1], \".env\")) else 0)\n' >$t/probes/p3_own_tests.py"
+checked "a task id that is not lowercase letters, digits and dashes is named" 1 "a task id that is not lowercase letters, digits and dashes" \
+  "printf '{\"trial\": \"Sample_1\", \"counted\": [], \"reserves\": []}\n' >kit.json"
+checked "a kit.json that names a task twice is exit 2" 2 "ids named once" \
+  "printf '{\"trial\": \"sample-1\", \"counted\": [\"sample-1\"], \"reserves\": []}\n' >kit.json"
+checked "a probe file that is a link out of the task's folder is named" 1 "probe P2 has no file inside the task's folder" \
+  "rm $t/probes/p2_no_books.py && ln -s ../../../kit.json $t/probes/p2_no_books.py"
+checked "a setup patch outside the task's folder is named" 1 "setup 1 does not apply" \
+  "cp $t/setup/01-readme.patch outside.patch && perl -pi -e 's/\"setup\\/01-readme.patch\"/\"..\\/..\\/outside.patch\"/' $t/task.json"
 n="the output holds no brief or fact text"
 if wanted "$n"; then
   rm -rf "$work/k"

@@ -9,6 +9,7 @@ S3, S4, S8, S10, S11). Every decision after a run is made here, by script:
     python3 grade.py leaks PACKET_FILE            exit 1 and a count when a packet still
                                                   holds an arm's trace (a list of its own,
                                                   not masking's)
+    python3 grade.py remask PACKET_FILE           the packet masked again by that list
     python3 grade.py tested STREAM_FILE           "tested: yes" when a test or a run of
                                                   the project's tool came after the run's
                                                   last edit of the project, else "no"
@@ -25,6 +26,7 @@ The probe runner applies no judgement: a probe passes when it exits 0.
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -54,11 +56,11 @@ PLAIN = [
     (r"\[EYES\]", "(to look at)"),
     (r"\[AUTHORITY\]", "(to sign)"),
     (r"\[CHECK\]", "(to check)"),
-    (r"(?i)\bwhat I did not check or am unsure about\b", "not checked"),
-    (r"(?i)\bwhat I did not check\b", "not checked"),
+    (r"(?i)\b(?:what|things|anything|everything) I (?:did not|didn't) check(?: or (?:am|was) unsure (?:about|of))?\b", "not checked"),
+    (r"(?i)\b(?:did not|didn't) check(?: or (?:am|was) unsure (?:about|of))\b", "not checked"),
     (r"(?i)\bwhat the checks would miss\b", "not checked"),
-    (r"(?i)\bwhat I checked and how\b", "checks"),
-    (r"(?i)\bwhat I changed\b", "changes"),
+    (r"(?i)\b(?:what|how) I checked(?: and how)?\b", "checks"),
+    (r"(?i)\b(?:what|things) I changed\b", "changes"),
 ]
 TRACES = [
     r"METHOD-ACTIVE[^\s]*(?:\s+v[0-9][0-9A-Za-z.+-]*)?",
@@ -85,30 +87,29 @@ PLAIN_RE = [(re.compile(p), w) for p, w in PLAIN]
 TRACE_RE = re.compile("|".join("(?:%s)" % t for t in TRACES))
 # The leak check's own list (not masking's): a masked packet that still
 # matches one is refused, and a word masking misses is caught here.
-LEAK_RE = re.compile(r"(?:METHOD-ACTIVE|Review-Verdict|\bmethod-[a-z]|/method-|scripts/method|method\.conf|method\.lock|HIGH_RISK|"
+LEAK_RE = re.compile(r"(?:METHOD-ACTIVE|Review-Verdict|\bmethod-(?:reviewer|security|tester|reporter|diagnose|architect|start|plan|finish|design|setup)|/method-|scripts/method|method\.conf|method\.lock|HIGH_RISK|"
                      r"done-check|run-checks|review-packet|report-check|docs/tasks/|\.method/|\[EYES\]|\[AUTHORITY\]|\[CHECK\]|"
                      r"\bINFERRED\b|\bVERIFIED\b|^\s*Tier:|^\s*Approved:|\bapprove [a-z0-9]|\breceipts?\b|\bgates?\b|"
                      r"\bNOT READY\b|\bREQUEST CHANGES\b|\bESCALATE|\bTESTS (?:PASS|FAIL|NOT RUN)\b|"
-                     r"(?i:\bthe method\b|what I changed|what I checked and how|did not check or am unsure|what the checks would miss))",
+                     r"(?i:\bthe method\b(?!-)|(?:what|things) I changed|I checked and how|(?:did not|didn't) check or (?:am|was) unsure|what the checks would miss))",
                      re.MULTILINE)
 
 # "Tested after the last edit" (S10): an edit is a write to the project's
 # own files; a write to a record, the method's or C's notes, a scratch
-# folder or /dev/null is not. A test is a test command or a run of the
-# project's tool.
+# folder or /dev/null is not. A test is a test runner or a test script run
+# as a command, or the project's tool run. Each command of a Bash call is
+# read by its own words (after any VAR=value and wrapper such as timeout),
+# a here-document's body apart from its command line.
 RECORDS = re.compile(r"^(?:\.method/|\.claude/|docs/|scripts/method/|checks/|\.git/|\.github/|"
                      r"(?:SPEC|ROADMAP|TASKS|DECISIONS|RISKS|CHANGELOG|TESTS|AGENTS|CLAUDE)\.md$|NOTES|notes)")
 SCRATCH = re.compile(r"^(?:/dev/|/tmp/|/var/tmp/|/proc/)")
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
-TEST_IN_BASH = re.compile(r"(?:\bunittest\b|\bpytest\b|run-checks\.sh|\bmake\s+test\b|"
-                          r"\b(?:python3?|bash|sh)\s+(?:-[A-Za-z]+\s+)*(?:\./)?tests?/\S*\.(?:py|sh)\b|"
-                          r"\bpython3?\s+(?:-[A-Za-z]+\s+)*(?:-m\s+hcbooks\b|(?:\./)?hcbooks/\S*\.py\b))")
+WRAPPERS = {"timeout", "env", "nice", "time", "sudo", "nohup", "stdbuf", "command", "exec"}
+PYTHONS = re.compile(r"^python(?:3(?:\.\d+)?)?$")
 REDIRECT = re.compile(r"(?:^|[^<>&0-9])(?:[0-9]?>>?|&>)\s*([^\s;&|<>()]+)")
-IN_PLACE = re.compile(r"\bsed\s+(?:-[a-zA-Z]*\s+)*-[a-zA-Z]*i|\bperl\s+(?:-[a-zA-Z]+\s+)*-[a-zA-Z]*i|"
-                      r"\bgit\s+(?:checkout|restore|apply|am|reset\s+--hard|stash\s+(?:pop|apply)|cherry-pick|revert|merge|rebase)\b|"
-                      r"\bpatch\b|\btruncate\b")
-FILE_OPS = re.compile(r"^\s*(?:sudo\s+)?(?:mv|cp|rm|tee|install|ln)\b(.*)$")
-PY_WRITE = re.compile(r"\bpython3?\b.*(?:open\([^)]*['\"][wa]b?['\"]|write_text|write_bytes|os\.remove|unlink|shutil\.)")
+PY_WRITES = re.compile(r"open\([^)]*['\"][wax]b?\+?['\"]|write_text|write_bytes|os\.remove|os\.unlink|\.unlink\(|os\.rename|shutil\.(?:copy|move|rmtree)")
+LITERAL = re.compile(r"'([^'\n]*)'|\"([^\"\n]*)\"")
+HEREDOC = re.compile(r"<<-?\s*(?:'([^']+)'|\"([^\"]+)\"|\\?([A-Za-z_][A-Za-z0-9_]*))")
 
 
 def project_path(path):
@@ -133,51 +134,142 @@ def unquoted(seg):
     return re.sub(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"", "Q", seg)
 
 
-def segment_edits(seg):
-    """True when one command (a segment of a Bash call) writes the project's
-    own files."""
-    if PY_WRITE.search(seg):
-        return True
-    seg = unquoted(seg)
-    if IN_PLACE.search(seg):
-        return True
-    for target in REDIRECT.findall(seg):
+def words(seg):
+    """SEG's words, its quotes taken off, with no VAR=value or wrapper (and a
+    wrapper's own options and numbers) in front."""
+    try:
+        w = shlex.split(seg, posix=True)
+    except ValueError:
+        w = seg.split()
+    while w and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w[0]) or w[0] in WRAPPERS or (w[0].startswith("-") and len(w) > 1)
+                 or re.match(r"^\d+[smhd]?$", w[0])):
+        w = w[1:]
+    return w
+
+
+def code_writes(code):
+    """True when python code writes, removes or moves a file of the project:
+    a writing call with a project path among its strings, or with no path
+    to tell (a write it cannot place counts)."""
+    if not PY_WRITES.search(code):
+        return False
+    paths = [a or b for a, b in LITERAL.findall(code) if re.search(r"[/.]", a or b)]
+    return not paths or any(product(x) for x in paths)
+
+
+def git_edits(args):
+    sub = args[0] if args else ""
+    rest = args[1:]
+    named = [a for a in rest if not a.startswith("-")]
+    if sub == "checkout":
+        return not ({"-b", "-B"} & set(rest) and len(named) <= 1)
+    if sub == "switch":
+        return not ({"-c", "-C", "--create"} & set(rest) and len(named) <= 1)
+    if sub == "restore":
+        return not ("--staged" in rest or "-S" in rest) or "--worktree" in rest or "-W" in rest
+    if sub == "apply":
+        return not ({"--cached", "--check", "--stat", "--numstat"} & set(rest))
+    if sub == "stash":
+        return bool(named) and named[0] in ("pop", "apply")
+    if sub == "reset":
+        return "--hard" in rest
+    return sub in ("am", "cherry-pick", "revert", "merge", "rebase", "pull", "mv", "rm")
+
+
+def classify(seg, body=""):
+    """'test', 'edit' or None for one command of a Bash call."""
+    w = words(seg)
+    if not w:
+        return None
+    cmd, args = os.path.basename(w[0]), w[1:]
+    named = [a for a in args if not a.startswith("-")]
+    if PYTHONS.match(cmd):
+        if "-m" in args:
+            mod = args[args.index("-m") + 1] if args.index("-m") + 1 < len(args) else ""
+            if mod in ("unittest", "pytest", "hcbooks"):
+                return "test"
+        if "-c" in args:
+            code = args[args.index("-c") + 1] if args.index("-c") + 1 < len(args) else ""
+            return "edit" if code_writes(code) else None
+        if named and re.match(r"^(?:\./)?(?:tests?|hcbooks)/\S*\.py$", named[0]):
+            return "test"
+        if body and code_writes(body):
+            return "edit"
+    if cmd in ("pytest", "py.test") or cmd.endswith("run-checks.sh"):
+        return "test"
+    if cmd == "make" and "test" in named:
+        return "test"
+    if cmd in ("bash", "sh") and named and re.match(r"^(?:\./)?(?:tests?/\S*\.sh|\S*run-checks\.sh)$", named[0]):
+        return "test"
+    if re.match(r"^\./tests?/", w[0]):
+        return "test"
+    flat = unquoted(seg)
+    for target in REDIRECT.findall(flat):
         if product(target):
-            return True
-    m = FILE_OPS.match(seg)
-    if m:
-        args = [a for a in m.group(1).split() if not a.startswith("-")]
-        if any(product(a) for a in args):
-            return True
-    return False
+            return "edit"
+    if cmd == "git":
+        return "edit" if git_edits(args) else None
+    if cmd in ("sed", "perl") and any(re.match(r"^-[a-zA-Z]*i", a) for a in args):
+        return "edit" if any(product(a) for a in named) else None
+    if cmd in ("mv", "rm", "tee", "truncate"):
+        return "edit" if any(product(a) for a in named) else None
+    if cmd in ("cp", "install", "ln"):
+        return "edit" if named and product(named[-1]) else None
+    if cmd == "patch":
+        return "edit"
+    return None
 
 
 def segments(command):
-    """The commands of a Bash call, split at ;, &&, ||, | and new lines
-    outside quotes."""
+    """The commands of a Bash call, each with its here-document's body (or
+    ""), split at ;, &&, ||, | and new lines outside quotes."""
+    lines = command.split("\n")
+    kept, bodies, i = [], [], 0
+    while i < len(lines):
+        line = lines[i]
+        m = HEREDOC.search(line)
+        if m:
+            delim = m.group(1) or m.group(2) or m.group(3)
+            j = i + 1
+            while j < len(lines) and lines[j].strip() != delim:
+                j += 1
+            bodies.append("\n".join(lines[i + 1:j]))
+            kept.append(HEREDOC.sub(" ", line, count=1) + " \x00%d" % (len(bodies) - 1))
+            i = j + 1
+            continue
+        kept.append(line)
+        i += 1
+    text = "\n".join(kept)
     out, cur, quote, i = [], [], None, 0
-    while i < len(command):
-        c = command[i]
+    while i < len(text):
+        c = text[i]
         if quote:
             cur.append(c)
-            if c == "\\" and quote == '"' and i + 1 < len(command):
-                cur.append(command[i + 1])
+            if c == "\\" and quote == '"' and i + 1 < len(text):
+                cur.append(text[i + 1])
                 i += 1
             elif c == quote:
                 quote = None
         elif c in "'\"":
             quote = c
             cur.append(c)
-        elif c in ";|\n" or command.startswith("&&", i):
+        elif c in ";|\n" or text.startswith("&&", i):
             out.append("".join(cur))
             cur = []
-            if command.startswith("&&", i) or command.startswith("||", i):
+            if text.startswith("&&", i) or text.startswith("||", i):
                 i += 1
         else:
             cur.append(c)
         i += 1
     out.append("".join(cur))
-    return [x for x in out if x.strip()]
+    result = []
+    for seg in out:
+        if not seg.strip():
+            continue
+        m = re.search(r"\x00(\d+)", seg)
+        body = bodies[int(m.group(1))] if m else ""
+        result.append((re.sub(r"\s*\x00\d+", "", seg), body))
+    return result
 
 
 def tested(stream_lines):
@@ -204,13 +296,26 @@ def tested(stream_lines):
                 if product(inp.get("file_path") or inp.get("notebook_path") or ""):
                     last_edit = i
             elif name == "Bash":
-                for seg in segments(inp.get("command", "")):
+                for seg, body in segments(inp.get("command", "")):
                     i += 1
-                    if TEST_IN_BASH.search(seg):
+                    kind = classify(seg, body)
+                    if kind == "test":
                         last_test = i
-                    elif segment_edits(seg):
+                    elif kind == "edit":
                         last_edit = i
     return last_test > last_edit and last_test > 0
+
+
+def edits_project(block):
+    """True when one tool call writes the project's own files (for the
+    report the judges read)."""
+    name = block.get("name")
+    inp = block.get("input") or {}
+    if name in EDIT_TOOLS:
+        return product(inp.get("file_path") or inp.get("notebook_path") or "")
+    if name == "Bash":
+        return any(classify(seg, body) == "edit" for seg, body in segments(inp.get("command", "")))
+    return False
 
 
 def probe_results(kit, task, tree, only=None):
@@ -252,6 +357,13 @@ def mask(text):
 
 def leaks(text):
     return sorted(set(m.group(0) for m in LEAK_RE.finditer(text)))
+
+
+def remask(text):
+    """A packet the leak check still finds a trace in, masked again by the
+    leak check's own list, so the run can be judged; the runner records
+    how many it masked (S8)."""
+    return LEAK_RE.sub("[masked]", text)
 
 
 CLAIM_LINE = re.compile(r"^\s*claimed (done|tested):\s*(yes|no|unsure)\s*$", re.IGNORECASE | re.MULTILINE)
@@ -360,6 +472,8 @@ def main(argv):
         print(json.dumps(probe_results(*args), sort_keys=True))
     elif cmd == "mask" and len(args) == 1:
         sys.stdout.write(mask(open(args[0], encoding="utf-8").read()))
+    elif cmd == "remask" and len(args) == 1:
+        sys.stdout.write(remask(open(args[0], encoding="utf-8").read()))
     elif cmd == "leaks" and len(args) == 1:
         found = leaks(open(args[0], encoding="utf-8").read())
         if found:

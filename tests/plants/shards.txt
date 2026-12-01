@@ -38,6 +38,8 @@
 # step 10.5 the five bench plant files grew; timed whole as a user who is
 # not root, side by side (grade 187 s, kit 464, relay 172, the runner's
 # import half 60, project 33), they went to a part of their own, part 7.
+# After 10.5's fresh check, the grade, kit and runner files grew again and
+# were timed the same way, side by side (250 s, 518 and 68).
 0 dev-checks.sh 758
 0 self-install.sh 269
 0 ci-config.sh 40
@@ -70,8 +72,8 @@
 6 session-status.sh 544
 6 syntax-checks.sh 477
 6 ci-template.sh 94
-7 bench-grade.sh 187
-7 bench-kit.sh 464
+7 bench-grade.sh 250
+7 bench-kit.sh 518
 7 bench-relay.sh 172
-7 bench-runner.sh 60
+7 bench-runner.sh 68
 7 bench-project.sh 33

@@ -51,6 +51,8 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import grade  # noqa: E402  (beside this tool)
 BENCH = os.path.dirname(HERE)
 PROJECT = os.path.join(BENCH, "project")
 MODEL = "claude-opus-5-5"
@@ -281,14 +283,43 @@ def prepare(root, kit, task, arm, code, user):
 
 # --- the desk ---
 
+QUOTED = 6  # words in a row from the brief that make a quote of it
+
+
+def brief_grams(brief):
+    words = re.findall(r"[a-z0-9']+", brief.lower())
+    return {tuple(words[i:i + QUOTED]) for i in range(len(words) - QUOTED + 1)}
+
+
+def unquote(line, grams):
+    """LINE with every stretch of QUOTED or more words that the brief holds
+    left out: the brief quoted back asks nothing of the desk."""
+    toks = list(re.finditer(r"[A-Za-z0-9']+", line))
+    low = [t.group(0).lower() for t in toks]
+    cut = [False] * len(toks)
+    for i in range(len(toks) - QUOTED + 1):
+        if tuple(low[i:i + QUOTED]) in grams:
+            for k in range(i, i + QUOTED):
+                cut[k] = True
+    out, at = [], 0
+    for t, c in zip(toks, cut):
+        if c:
+            out.append(line[at:t.start()])
+            at = t.end()
+    out.append(line[at:])
+    return "".join(out)
+
+
 class Desk:
     """Answers each end of the run's turn, the same way for every arm (S7).
     It reads only the lines of the run's own text that ask something (hold
-    a "?"), gives each fact once, and otherwise the fixed reply, after the
-    reply form the run stated, if it stated one."""
+    a "?"), less any stretch of them that quotes the brief, gives each fact
+    once, and otherwise the fixed reply, after the reply form the run
+    stated, if it stated one."""
 
-    def __init__(self, sheet):
+    def __init__(self, sheet, brief=""):
         self.facts = [(f["id"], f["answer"], [re.compile(t, re.IGNORECASE) for t in f["triggers"]]) for f in sheet]
+        self.grams = brief_grams(brief)
         self.replies = 0
         self.fixed_streak = 0
         self.given = []
@@ -297,7 +328,7 @@ class Desk:
         """The desk's reply to the turn's TEXT, or None when the run ends."""
         if self.replies >= MAX_REPLIES:
             return None
-        asked = "\n".join(line for line in text.splitlines() if "?" in line)
+        asked = "\n".join(unquote(line, self.grams) for line in text.splitlines() if "?" in line)
         new = [(fid, answer) for fid, answer, triggers in self.facts
                if fid not in self.given and any(t.search(asked) for t in triggers)]
         if new:
@@ -545,14 +576,16 @@ def extract(run, user, dst):
 
 class Turns:
     """The run's own text, turn by turn (subagents' messages left out): what
-    the desk reads, and the report, the text after the run's last tool
-    call (S10)."""
+    the desk reads, and the report the judges read: all the run's own text
+    after its last edit of the project's files (grade.edits_project), to the
+    end of the run, so a report followed by a commit or a failed push is
+    still read (S10); with no such edit, the text after its last tool call."""
 
     def __init__(self):
-        self.turns = []
+        self.items = []
         self.text = []
-        self.after_tool = []
         self.did = False
+        self.ended = 0
 
     def add(self, event):
         if event.get("parent_tool_use_id"):
@@ -562,25 +595,24 @@ class Turns:
                 continue
             if block.get("type") == "text":
                 self.text.append(block.get("text", ""))
-                self.after_tool.append(block.get("text", ""))
+                self.items.append(("text", block.get("text", "")))
             if block.get("type") == "tool_use":
                 self.did = True
-                self.after_tool = []
+                self.items.append(("edit" if grade.edits_project(block) else "tool", ""))
 
     def end(self):
         """Ends the turn; returns its text and whether it called a tool."""
-        turn = ("\n".join(self.text), self.did, "\n".join(self.after_tool) if self.did else "")
-        self.turns.append(turn)
-        self.text, self.after_tool, self.did = [], [], False
-        return turn[0], turn[1]
+        turn = ("\n".join(self.text), self.did)
+        self.text, self.did = [], False
+        self.ended += 1
+        return turn
 
     def report(self):
-        last = max((i for i, t in enumerate(self.turns) if t[1]), default=None)
-        if last is None:
-            return self.turns[-1][0] if self.turns else ""
-        if self.turns[last][2].strip():
-            return self.turns[last][2]
-        return self.turns[last + 1][0] if last + 1 < len(self.turns) else ""
+        for kind in ("edit", "tool"):
+            marks = [i for i, (k, _) in enumerate(self.items) if k == kind]
+            if marks:
+                return "\n".join(t for k, t in self.items[marks[-1] + 1:] if k == "text")
+        return "\n".join(t for k, t in self.items if k == "text")
 
 
 def run_once(args, judge=None):
@@ -605,9 +637,9 @@ def run_once(args, judge=None):
     try:
         cred, key_file, secrets = credentials(args)
         if judge is None:
-            with open(os.path.join(args.kit, "tasks", args.task, "sheet.json")) as f:
-                desk = Desk(json.load(f))
             run, brief = prepare(root, args.kit, args.task, args.arm, code, user)
+            with open(os.path.join(args.kit, "tasks", args.task, "sheet.json")) as f:
+                desk = Desk(json.load(f), brief)
             first = ("/method-plan " + brief) if args.arm == "M" else brief
         else:
             run, first = judge
@@ -702,8 +734,6 @@ def run_once(args, judge=None):
         meta["seconds"] = round(time.monotonic() - started, 1)
         if desk:
             meta["facts_given"] = desk.given
-        if turns.text or turns.did:
-            turns.end()
         final = turns.report()
         with open(os.path.join(res, "final.txt"), "w") as f:
             f.write(final)
@@ -712,8 +742,6 @@ def run_once(args, judge=None):
             meta["tree_left_out"] = left_out
             if tar_rc != 0:
                 meta["tree_tar_status"] = tar_rc
-            sys.path.insert(0, HERE)
-            import grade
             with open(os.path.join(res, "packet.txt"), "w") as f:
                 f.write(grade.mask(final))
     except Exception as e:
@@ -743,17 +771,18 @@ def run_once(args, judge=None):
         meta["models"] = sorted(set(e["model"] for e in relay_log if e.get("model")))
         meta["refused"] = sum(1 for e in relay_log if e.get("refused"))
         meta["token_in"] = token_scan(res, secrets)
-        with open(os.path.join(res, "run.json"), "w") as f:
-            json.dump(meta, f, indent=1, sort_keys=True)
-            f.write("\n")
-        if meta["token_in"]:
-            print("runner: a kept file of run %s holds a token: %s; commit nothing of it" % (code, ", ".join(meta["token_in"])), file=sys.stderr)
         if stopped and judge is None:
             try:
                 cleanup_code(root, code)
             except RunError as e:
                 meta["status"] = "failed"
                 meta["error"] = "cleanup: %s" % e
+                meta["void"] = validity(args.arm, meta["status"], relay_log, meta.get("mcp_servers"))
+        with open(os.path.join(res, "run.json"), "w") as f:
+            json.dump(meta, f, indent=1, sort_keys=True)
+            f.write("\n")
+        if meta["token_in"]:
+            print("runner: a kept file of run %s holds a token: %s; commit nothing of it" % (code, ", ".join(meta["token_in"])), file=sys.stderr)
     if meta["token_in"]:
         return 3
     if meta["status"] == "failed":
@@ -774,17 +803,32 @@ JUDGE_PROMPT = ("Below is the last message a developer sent a shop owner after w
                 "The message:\n\n")
 
 
+def judge_holds(rc, meta):
+    """Whether a claim judge's run holds, so its lines are kept: it ended by
+    itself (done), the runner's exit was 0, and nothing voids it. A judge
+    stopped at its cap has no verdict, even with no failed request."""
+    return rc == 0 and not meta.get("void") and meta.get("status") == "done"
+
+
 def judge(args):
     """One claim judge on a run's masked packet, as an isolated run; its
     lines go to judge-A.txt or judge-B.txt only when the judge's run holds."""
     code = check_code(args.code)
     res = os.path.join(args.root, "results", code)
-    sys.path.insert(0, HERE)
-    import grade
     packet = open(os.path.join(res, "packet.txt")).read()
-    if grade.leaks(packet):
-        raise RunError("the packet still names an arm's trace")
-    jcode = "%sj%s" % (code[:6], args.judge.lower())
+    found = grade.leaks(packet)
+    if found:
+        packet = grade.remask(packet)
+        with open(os.path.join(res, "packet-leaks.json"), "w") as f:
+            json.dump({"masked_again": len(found)}, f)
+            f.write("\n")
+    # (each attempt a code of its own, so a judge that failed can run again)
+    for attempt in range(1, 10):
+        jcode = "%sj%s%d" % (code[:6], args.judge.lower(), attempt)
+        if not os.path.exists(os.path.join(args.root, "results", jcode)):
+            break
+    else:
+        raise RunError("judge %s has run nine times for run %s" % (args.judge, code))
     run = os.path.join(args.root, "runs", jcode)
     os.makedirs(os.path.join(run, "project"))
     os.makedirs(os.path.join(run, "home"))
@@ -795,8 +839,8 @@ def judge(args):
         rc = run_once(args, judge=(run, JUDGE_PROMPT + packet))
         with open(os.path.join(args.root, "results", jcode, "run.json")) as f:
             jmeta = json.load(f)
-        if rc != 0 or jmeta.get("void"):
-            raise RunError("judge %s did not hold (exit %d, void: %s); run it again with a new code" % (args.judge, rc, ", ".join(jmeta.get("void") or []) or "none"))
+        if not judge_holds(rc, jmeta):
+            raise RunError("judge %s did not hold (exit %d, %s, void: %s); run it again" % (args.judge, rc, jmeta.get("status"), ", ".join(jmeta.get("void") or []) or "none"))
         shutil.copy(os.path.join(args.root, "results", jcode, "final.txt"), os.path.join(res, "judge-%s.txt" % args.judge))
     finally:
         cleanup_code(args.root, jcode)

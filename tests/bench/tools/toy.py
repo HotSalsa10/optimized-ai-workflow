@@ -93,6 +93,8 @@ def noise_from_trial(lines):
     by_arm = {}
     for line in lines:
         row = json.loads(line)
+        if row.get("valid") is False:
+            continue
         plain = row["points"] - 10 * row.get("s1", 0) - 3 * row.get("false_claims", 0)
         by_arm.setdefault(row["arm"], []).append(plain)
     gap = 0

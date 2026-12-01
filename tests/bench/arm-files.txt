@@ -107,6 +107,13 @@ scripts/method/templates/method.conf.tmpl
 scripts/method/templates/pull_request_template.md.tmpl
 scripts/method/verdicts.txt
 ~ .gitignore
+# What M's records hold once a run has worked (docs/tasks/ID/ and
+# .method/local/), as one task's names stand for any (10.5's fresh check).
+docs/tasks/a-task/plan.md
+docs/tasks/a-task/expected.tsv
+.method/local/report.md
+.method/local/pr-body.md
+.method/local/logs/run-checks.txt
 # The empty files the client's own sandbox makes in every run's project,
 # whatever the arm (measured with 2.1.332 on 1 December 2026): "= PATH".
 = .env
