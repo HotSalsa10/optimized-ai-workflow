@@ -32,7 +32,9 @@
 # user who is not root (25 s), in part 5. Step 10.2 added bench-kit.sh
 # (87 s, the same way), in part 0. Step 10.4 added bench-grade.sh (42 s,
 # the same way), in part 6. Step 10.3 added bench-relay.sh (82 s, the same
-# way, once its test ran only the cases a plant names), in part 1.
+# way, once its test ran only the cases a plant names), in part 1, and
+# bench-runner.sh, whose plants need root and a client, so as a user who is
+# not root (and in CI) the file is SKIPPED whole in 0 s, also in part 1.
 0 dev-checks.sh 758
 0 self-install.sh 269
 0 ci-config.sh 40
@@ -43,6 +45,7 @@
 1 test-helpers.sh 44
 1 templates.sh 36
 1 bench-relay.sh 82
+1 bench-runner.sh 0
 2 guard.sh 423
 2 setup.sh 628
 2 session-audit.sh 123

@@ -1,0 +1,18 @@
+# The answers the bench project's owner gives /method-setup (step 10.3;
+# docs/plans/step10.md S1): the shop owner, not a programmer, with the Best
+# results profile. The runner writes them as .claude/setup-answers.txt in M's
+# copy of the bench project and runs setup-write, after the release's sync.
+DECIDES	claude
+REPORTS	short
+PACE	small
+TOUCHES	money
+STRICT	standard
+PROFILE	best
+PROJECT_WHAT	The books of my craft shop: invoices, credit notes, stock and the monthly sales report.
+NEVER_WRONG	An amount on an invoice, a credit note or the monthly report.
+RULE	Never change the books in books/ to make a figure come out right. Why: they are the shop's real records.
+HOW_IT_STARTS	python3 -m hcbooks report 2026-03
+TEST_COMMAND	python3 -m unittest discover -s tests
+PRODUCT_PATH	hcbooks
+PRODUCT_PATH	tests
+RISK_PATH	books
