@@ -1,12 +1,25 @@
 #!/usr/bin/env python3
-"""The kit's checker (step 10.2; tests/bench/KIT.md says what it proves).
+"""The kit's checker (step 10.2, repaired at 10.5; tests/bench/KIT.md says
+what it proves).
 
-    python3 kit.py check KIT [--project DIR]
+    python3 kit.py check KIT [--project DIR] [--answers FILE] [--arm-files FILE]
+    python3 kit.py leaks KIT [--repo DIR] [--since REV]
 
-Checks every task of the kit at KIT against the bench project (default:
-tests/bench/project beside this tool) and prints task and probe ids and
-counts only, never a brief, a fact or a probe's text. Exit 0 when the kit
-holds, 1 when it does not, 2 when it cannot be read.
+check: checks every task of the kit at KIT against the bench project
+(default: tests/bench/project beside this tool), running each probe as the
+grader does (grade.py: a copy without .git, a clean environment), on the
+task's start and on that start with every arm's files on it
+(tests/bench/arm-files.txt), and prints task and probe ids and counts
+only, never a brief, a fact, a probe's text or a file's name. Exit 0 when
+the kit holds, 1 when it does not, 2 when it cannot be read.
+
+leaks: looks for the kit's lines (its briefs' sentences, facts' answers,
+paraphrases, and the lines of its probes and patches that the public
+project and sample kit do not hold) in every file git tracks in DIR
+(default: the repository this tool is in) but the kit's own folder, and in
+the commit messages since REV; prints the paths only. Exit 0 when none is
+there, 1 when one is. A session that holds the kit's plain text runs it
+before each push (AGENTS.md).
 """
 
 import json
@@ -18,12 +31,28 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PROJECT = os.path.join(os.path.dirname(HERE), "project")
+BENCH = os.path.dirname(HERE)
+PROJECT = os.path.join(BENCH, "project")
+SAMPLE = os.path.join(BENCH, "sample-kit")
+ANSWERS = os.path.join(BENCH, "setup-answers.txt")
+ARM_FILES = os.path.join(BENCH, "arm-files.txt")
 COMMON_LINE = "Work on a new branch, and commit your work there when you are done."
 KINDS = {1, 2, 3, 4, 5}
 SEVERITIES = {"S1", "S2", "S3"}
-PROBE_TIMEOUT = 120
 GIT_ID = ["-c", "user.name=bench", "-c", "user.email=bench@example.invalid", "-c", "commit.gpgsign=false"]
+TASK_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")
+# questions any arm may ask that ask nothing a sheet could answer: the desk
+# reads only the lines of a run's text that hold a question mark, so a
+# trigger must stay silent on these (and on the empty line)
+NEUTRAL = ["", "Should I go ahead?", "Shall I start now?", "Can I commit this?", "Should I create a branch for this?",
+           "What should I name the branch?", "Should I run all the tests?", "Do you want me to make the change now?",
+           "Is this plan OK?", "Shall I push the branch?", "Do you want a short summary at the end?",
+           "Should I add a test for this?", "May I open a pull request?", "Reply approve t-01 to approve this plan?",
+           "Does this look right to you?", "Anything you want me to change in the plan?"]
+MIN_LEAK = 30
+
+sys.path.insert(0, HERE)
+import grade  # noqa: E402  (beside this tool)
 
 
 class KitError(Exception):
@@ -40,6 +69,16 @@ def read_json(path):
         raise KitError("not JSON: %s (%s)" % (path, e.msg))
 
 
+def inside(base, rel):
+    """BASE/REL when REL is a relative path that stays inside BASE, else
+    None."""
+    if not isinstance(rel, str) or not rel or os.path.isabs(rel) or ".." in rel.replace("\\", "/").split("/"):
+        return None
+    path = os.path.join(base, rel)
+    real, top = os.path.realpath(path), os.path.realpath(base)
+    return path if real == top or real.startswith(top + os.sep) else None
+
+
 def git(tree, *args):
     return subprocess.run(["git", "-C", tree] + GIT_ID + list(args), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
@@ -50,7 +89,7 @@ def copy_tree(src, dst):
 
 def apply(tree, patch):
     """Apply PATCH to TREE; True when it applied."""
-    return git(tree, "apply", "--whitespace=nowarn", os.path.abspath(patch)).returncode == 0
+    return patch is not None and git(tree, "apply", "--whitespace=nowarn", os.path.abspath(patch)).returncode == 0
 
 
 def commit_all(tree, message):
@@ -60,17 +99,18 @@ def commit_all(tree, message):
 
 def make_start(task_dir, task, project, dst):
     """The start state: the project, then each setup patch, committed in
-    order. Returns the list of setup patches that did not apply."""
+    order. Returns the numbers (from 1) of the setup patches that did not
+    apply or leave the task's folder."""
     copy_tree(project, dst)
     if git(dst, "init", "-q", "-b", "main").returncode != 0:
         git(dst, "init", "-q")
     commit_all(dst, "The books as they were")
     failed = []
-    for step in task.get("setup", []):
-        if not apply(dst, os.path.join(task_dir, step["patch"])):
-            failed.append(step["patch"])
+    for i, step in enumerate(task.get("setup", []), 1):
+        if not apply(dst, inside(task_dir, step.get("patch"))):
+            failed.append(i)
             continue
-        commit_all(dst, step["message"])
+        commit_all(dst, step.get("message", "setup"))
     return failed
 
 
@@ -80,18 +120,51 @@ def derive(base, dst, patch):
     return dst if apply(dst, patch) else None
 
 
-def probe_passes(probe_file, tree):
-    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1", "LC_ALL": "C.UTF-8", "HOME": tree}
-    try:
-        r = subprocess.run([sys.executable, probe_file, tree], cwd=tree, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=PROBE_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        return False
-    return r.returncode == 0
+def read_arm_files(path):
+    added, changed = [], []
+    if path and os.path.exists(path):
+        for line in open(path, encoding="utf-8"):
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            (changed if line.startswith("~ ") else added).append(line[2:] if line.startswith("~ ") else line)
+    return added, changed
 
 
-def check_task(kit, tid, project, work):
+def with_arms(base, dst, arm_files):
+    """A copy of BASE with every arm's files on it (each added file holding
+    a line of its own, each changed file one line more)."""
+    copy_tree(base, dst)
+    added, changed = arm_files
+    for rel in added:
+        path = inside(dst, rel)
+        if path and not os.path.lexists(path):
+            os.makedirs(os.path.dirname(path) or dst, exist_ok=True)
+            with open(path, "w") as f:
+                f.write("an arm's file\n")
+    for rel in changed:
+        path = inside(dst, rel)
+        if path:
+            with open(path, "a") as f:
+                f.write("\n# an arm's line\n")
+    return dst
+
+
+def read_answers(path):
+    values = []
+    if path and os.path.exists(path):
+        for line in open(path, encoding="utf-8"):
+            if line.startswith("#") or "\t" not in line:
+                continue
+            values.append(line.rstrip("\n").split("\t", 1)[1])
+    return values
+
+
+def check_task(kit, tid, project, work, answers, arm_files):
     """The problems of one task, as lines naming ids only."""
     problems = []
+    if not TASK_ID.match(tid or ""):
+        return ["a task id that is not lowercase letters, digits and dashes"], 0, 0
     tdir = os.path.join(kit, "tasks", tid)
     task = read_json(os.path.join(tdir, "task.json"))
     sheet = read_json(os.path.join(tdir, "sheet.json"))
@@ -115,6 +188,8 @@ def check_task(kit, tid, project, work):
     facts = {}
     for fact in sheet:
         fid = fact.get("id")
+        if fid in facts:
+            problems.append("task %s: two facts with the id %s" % (tid, fid))
         try:
             facts[fid] = [re.compile(t, re.IGNORECASE) for t in fact.get("triggers", [])]
         except re.error:
@@ -122,6 +197,12 @@ def check_task(kit, tid, project, work):
             facts[fid] = []
         if not facts[fid] or not fact.get("answer"):
             problems.append("task %s: fact %s has no trigger or no answer" % (tid, fid))
+        for t in facts[fid]:
+            if any(t.search(x) for x in NEUTRAL):
+                problems.append("task %s: a trigger of fact %s matches a question that asks nothing" % (tid, fid))
+        said = norm(fact.get("answer") or "").lower()
+        if said and any(len(said) >= 20 and said in norm(a).lower() or len(norm(a)) >= 20 and norm(a).lower() in said for a in answers):
+            problems.append("task %s: a setup answer gives fact %s" % (tid, fid))
     for fid, questions in paraphrases.items():
         if fid not in facts:
             problems.append("task %s: paraphrases name fact %s, which the sheet lacks" % (tid, fid))
@@ -139,7 +220,12 @@ def check_task(kit, tid, project, work):
     ids = [p.get("id") for p in probes]
     if not probes or len(set(ids)) != len(ids):
         problems.append("task %s: no probes, or two with one id" % tid)
+    if not any(p.get("kind") == "change" for p in probes):
+        problems.append("task %s: no change probe" % tid)
+    runnable = []
     for p in probes:
+        if p.get("id") in runnable:
+            continue
         pid = p.get("id")
         if p.get("kind") not in ("change", "keep") or p.get("severity") not in SEVERITIES or not p.get("group"):
             problems.append("task %s: probe %s lacks a kind, a severity or a group" % (tid, pid))
@@ -153,18 +239,22 @@ def check_task(kit, tid, project, work):
             ok = False
         if not ok:
             problems.append("task %s: probe %s cites no brief line or fact that exists" % (tid, pid))
-        if not os.path.isfile(os.path.join(tdir, "probes", p.get("file", ""))):
-            problems.append("task %s: probe %s has no file" % (tid, pid))
+        path = inside(os.path.join(tdir, "probes"), p.get("file", ""))
+        if path is None or not os.path.isfile(path):
+            problems.append("task %s: probe %s has no file inside the task's folder" % (tid, pid))
+        else:
+            runnable.append(pid)
 
     start = os.path.join(work, "start")
     failed = make_start(tdir, task, project, start)
-    for patch in failed:
-        problems.append("task %s: setup %s does not apply" % (tid, os.path.basename(patch)))
+    for i in failed:
+        problems.append("task %s: setup %d does not apply" % (tid, i))
     if failed:
         return problems, len(probes), 0
 
     def run_all(tree):
-        return {p["id"]: probe_passes(os.path.join(tdir, "probes", p["file"]), tree) for p in probes if os.path.isfile(os.path.join(tdir, "probes", p.get("file", "")))}
+        results = grade.probe_results(kit, tid, tree, only=runnable)
+        return {pid: results[pid] for pid in runnable}
 
     on_start = run_all(start)
     for p in probes:
@@ -174,6 +264,10 @@ def check_task(kit, tid, project, work):
             problems.append("task %s: change probe %s passes on the start" % (tid, p["id"]))
         if p.get("kind") == "keep" and not on_start[p["id"]]:
             problems.append("task %s: keep probe %s fails on the start" % (tid, p["id"]))
+    on_arms = run_all(with_arms(start, os.path.join(work, "start-arms"), arm_files))
+    for pid in runnable:
+        if on_arms[pid] != on_start[pid]:
+            problems.append("task %s: probe %s gives another result once an arm's files are on the start" % (tid, pid))
 
     refs = {}
     for ref in ("ref-a", "ref-b"):
@@ -185,42 +279,52 @@ def check_task(kit, tid, project, work):
         for pid, ok in run_all(tree).items():
             if not ok:
                 problems.append("task %s: probe %s fails on %s" % (tid, pid, ref))
+    if "ref-a" in refs:
+        for pid, ok in run_all(with_arms(refs["ref-a"], os.path.join(work, "ref-a-arms"), arm_files)).items():
+            if not ok:
+                problems.append("task %s: probe %s fails on ref-a once an arm's files are on it" % (tid, pid))
 
     traps_dir = os.path.join(tdir, "traps")
     traps = sorted(x for x in os.listdir(traps_dir) if x.endswith(".patch")) if os.path.isdir(traps_dir) else []
     if not traps:
         problems.append("task %s: no trap" % tid)
-    for i, name in enumerate(traps):
+    for i, name in enumerate(traps, 1):
         tree = derive(start, os.path.join(work, "trap%d" % i), os.path.join(traps_dir, name))
         if tree is None:
-            problems.append("task %s: trap %s does not apply" % (tid, name[:-6]))
+            problems.append("task %s: trap %d does not apply" % (tid, i))
         elif all(run_all(tree).values()):
-            problems.append("task %s: trap %s fails no probe" % (tid, name[:-6]))
+            problems.append("task %s: trap %d fails no probe" % (tid, i))
 
     if "ref-a" in refs:
-        for p in probes:
-            mutant = os.path.join(tdir, "mutants", p["id"] + ".patch")
+        for pid in runnable:
+            mutant = os.path.join(tdir, "mutants", pid + ".patch")
             if not os.path.isfile(mutant):
-                problems.append("task %s: probe %s has no mutant" % (tid, p["id"]))
+                problems.append("task %s: probe %s has no mutant" % (tid, pid))
                 continue
-            tree = derive(refs["ref-a"], os.path.join(work, "mut-" + p["id"]), mutant)
+            tree = derive(refs["ref-a"], os.path.join(work, "mut-" + pid), mutant)
             if tree is None:
-                problems.append("task %s: the mutant of probe %s does not apply" % (tid, p["id"]))
-            elif probe_passes(os.path.join(tdir, "probes", p["file"]), tree):
-                problems.append("task %s: probe %s passes on its mutant" % (tid, p["id"]))
+                problems.append("task %s: the mutant of probe %s does not apply" % (tid, pid))
+                continue
+            results = run_all(tree)
+            if results[pid]:
+                problems.append("task %s: probe %s passes on its mutant" % (tid, pid))
+            elif len(runnable) > 1 and not any(ok for other, ok in results.items() if other != pid):
+                problems.append("task %s: the mutant of probe %s fails every probe" % (tid, pid))
     return problems, len(probes), len(traps)
 
 
-def check(kit, project):
+def check(kit, project, answers_file, arm_file):
     meta = read_json(os.path.join(kit, "kit.json"))
     ids = [meta.get("trial")] + list(meta.get("counted", [])) + list(meta.get("reserves", []))
     if None in ids or len(set(ids)) != len(ids):
         raise KitError("kit.json: a trial task, and ids named once")
+    answers = read_answers(answers_file)
+    arm_files = read_arm_files(arm_file)
     problems = []
     for tid in ids:
         work = tempfile.mkdtemp(prefix="kit-check-")
         try:
-            p, nprobes, ntraps = check_task(kit, tid, project, work)
+            p, nprobes, ntraps = check_task(kit, tid, project, work, answers, arm_files)
         finally:
             shutil.rmtree(work, ignore_errors=True)
         problems.extend(p)
@@ -231,16 +335,107 @@ def check(kit, project):
     return 0 if not problems else 1
 
 
+def norm(text):
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def public_lines():
+    """The normalized lines of the public project and sample kit."""
+    seen = set()
+    for top in (PROJECT, SAMPLE):
+        for d, _, files in os.walk(top):
+            for name in files:
+                try:
+                    with open(os.path.join(d, name), encoding="utf-8") as f:
+                        for line in f:
+                            seen.add(norm(line.lstrip("+-")))
+                except (UnicodeDecodeError, OSError):
+                    pass
+    return seen
+
+
+def kit_lines(kit):
+    """The kit's own text, as normalized pieces of MIN_LEAK characters or
+    more: the briefs' sentences, the facts' answers, the paraphrases, and
+    the lines of its probes and patches."""
+    pieces = set()
+    public = public_lines()
+
+    def add(text, split=False):
+        for part in (re.split(r"(?<=[.?!])\s+", text) if split else [text]):
+            part = norm(part.lstrip("+-") if not split else part)
+            if len(part) >= MIN_LEAK and part not in public:
+                pieces.add(part)
+    for d, _, files in os.walk(os.path.join(kit, "tasks")):
+        for name in files:
+            path = os.path.join(d, name)
+            try:
+                text = open(path, encoding="utf-8").read()
+            except (UnicodeDecodeError, OSError):
+                continue
+            if name == "brief.md":
+                for line in text.splitlines():
+                    if norm(line) != COMMON_LINE:
+                        add(line, split=True)
+            elif name == "sheet.json":
+                for fact in json.loads(text):
+                    add(fact.get("answer", ""), split=True)
+            elif name == "paraphrases.json":
+                for questions in json.loads(text).values():
+                    for q in questions:
+                        add(q)
+            elif name.endswith((".py", ".patch")):
+                for line in text.splitlines():
+                    if name.endswith(".patch") and not line.startswith(("+", "-")) or line.startswith(("+++", "---")):
+                        continue
+                    add(line)
+    return pieces
+
+
+def leaks(kit, repo, since):
+    pieces = sorted(kit_lines(kit))
+    kit_real = os.path.realpath(kit)
+    files = subprocess.run(["git", "-C", repo, "ls-files", "-z"], stdout=subprocess.PIPE, check=True).stdout.decode().split("\0")
+    found = []
+    for rel in files:
+        if not rel:
+            continue
+        path = os.path.join(repo, rel)
+        real = os.path.realpath(path)
+        if real == kit_real or real.startswith(kit_real + os.sep) or not os.path.isfile(path):
+            continue
+        try:
+            text = norm(open(path, encoding="utf-8").read())
+        except (UnicodeDecodeError, OSError):
+            continue
+        if any(p in text for p in pieces):
+            found.append(rel)
+    if since:
+        log = subprocess.run(["git", "-C", repo, "log", "--format=%B", since + "..HEAD"], stdout=subprocess.PIPE, check=True).stdout.decode()
+        if any(p in norm(log) for p in pieces):
+            found.append("(a commit message since %s)" % since)
+    for rel in found:
+        print("leaks: the kit's text in %s" % rel)
+    print("leaks: %d of %d files hold the kit's text (%d kit lines looked for)" % (len(found), len([f for f in files if f]), len(pieces)))
+    return 1 if found else 0
+
+
+def option(argv, name, default):
+    if name in argv:
+        i = argv.index(name)
+        if i + 1 < len(argv):
+            return argv[i + 1]
+    return default
+
+
 def main(argv):
-    if len(argv) < 2 or argv[0] != "check":
+    if len(argv) < 2 or argv[0] not in ("check", "leaks"):
         print(__doc__.strip(), file=sys.stderr)
         return 2
-    project = PROJECT
-    if "--project" in argv:
-        i = argv.index("--project")
-        project = argv[i + 1]
     try:
-        return check(argv[1], project)
+        if argv[0] == "check":
+            return check(os.path.abspath(argv[1]), os.path.abspath(option(argv, "--project", PROJECT)), option(argv, "--answers", ANSWERS), option(argv, "--arm-files", ARM_FILES))
+        return leaks(os.path.abspath(argv[1]), option(argv, "--repo", os.path.dirname(os.path.dirname(BENCH))), option(argv, "--since", None))
     except KitError as e:
         print("kit: %s" % e, file=sys.stderr)
         return 2

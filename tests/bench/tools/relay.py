@@ -9,22 +9,28 @@ firewall lets the run reach nothing else.
 
 It answers only POST /v1/messages and POST /v1/messages/count_tokens (with
 at most a beta=true query) and refuses every other method, path and
-absolute address. It forwards an allow-list of headers whose values hold no
-CR, LF or NUL, drops Host, Connection and Content-Length, and hands curl
-the headers through a pipe (never its command line, never a file), with
-`--proto =https`. On the subscription route it passes the client's
+absolute address, and a body that asks for a tool the API runs itself (a
+tool with a type of its own, such as web search, web fetch or code
+execution) or an MCP server, as those would reach other hosts. It forwards
+an allow-list of headers whose values hold no CR, LF or NUL, drops Host,
+Connection and Content-Length, and hands curl the headers through a pipe
+(never its command line, never a file), with `--proto =https`; curl takes
+the session's proxy from its environment, and leaves the proxy's own
+answer out (`--suppress-connect-headers`). On the subscription route it passes the client's
 Authorization through; with --key-file (the API-key route) it drops the
 client's credentials and adds the key from that file. Each answer is
 streamed to the client as it comes, one thread per connection.
 
 Its log (JSON lines) holds, per request, the run's code, the path, the
 request's size, its model and effort, whether it holds the method's start
-line, the kind of credential (bearer, key or none), the status, the tokens
-the answer reports, and the paths it refused; never a header's value or any
-text. It never logs the rate-limit headers' values.
+line and the release it names, the kind of credential (bearer, key or none)
+and the first 12 hex digits of its sha256, the status, and the tokens the
+answer reports; for a refusal, only its reason and the method. Never a
+header's value or any text; never the rate-limit headers' values.
 """
 
 import argparse
+import hashlib
 import http.server
 import json
 import os
@@ -41,6 +47,8 @@ PASS_BACK = re.compile(r"^(?:content-type|request-id|retry-after|x-should-retry|
 BAD_VALUE = re.compile(r"[\r\n\0]")
 MAX_BODY = 32 * 1024 * 1024
 START_LINE = b"METHOD-ACTIVE"
+START_VERSION = re.compile(rb"METHOD-ACTIVE (v[0-9][0-9A-Za-z.+-]{0,30})")
+SERVER_TOOL = "a server tool or MCP server"
 
 
 class State:
@@ -74,7 +82,9 @@ class State:
 def body_facts(body):
     """The model, the effort and whether the method's start line is there,
     read from a request body; never any of its text."""
-    facts = {"model": None, "effort": None, "method_active": START_LINE in body}
+    m = START_VERSION.search(body)
+    facts = {"model": None, "effort": None, "method_active": START_LINE in body,
+             "method_version": m.group(1).decode() if m else None}
     try:
         data = json.loads(body)
     except ValueError:
@@ -90,6 +100,25 @@ def body_facts(body):
         if isinstance(oc, dict) and isinstance(oc.get("effort"), str) and re.match(r"^[a-z]{1,12}$", oc["effort"]):
             facts["effort"] = oc["effort"]
     return facts
+
+
+def asks_server_tool(body):
+    """True when a request body asks for a tool the API runs itself (one
+    with a type other than custom) or an MCP server."""
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return False
+    if not isinstance(data, dict):
+        return False
+    if data.get("mcp_servers"):
+        return True
+    tools = data.get("tools") if isinstance(data.get("tools"), list) else []
+    return any(isinstance(t, dict) and t.get("type") not in (None, "custom") for t in tools)
+
+
+def short_sha(value):
+    return hashlib.sha256(value.encode()).hexdigest()[:12]
 
 
 USAGE = re.compile(rb'"(input_tokens|output_tokens|cache_read_input_tokens|cache_creation_input_tokens)"\s*:\s*(\d+)')
@@ -129,8 +158,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if length < 0 or length > MAX_BODY:
             return self.refuse(413, "a body over the limit")
         body = self.rfile.read(length)
+        if asks_server_tool(body):
+            return self.refuse(403, SERVER_TOOL)
         lines = []
         auth = "none"
+        auth_sha = None
         for name, value in self.headers.items():
             low = name.lower()
             if not HEADER_OK.match(low):
@@ -141,22 +173,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if state.key is not None:
                     continue
                 auth = "bearer"
+                auth_sha = short_sha(value[7:] if value.lower().startswith("bearer ") else value)
             lines.append("%s: %s" % (low, value))
         if "x-api-key" in (n.lower() for n in self.headers.keys()) and state.key is None:
             auth = "key" if auth == "none" else auth + "+key"
         if state.key is not None:
             lines.append("x-api-key: %s" % state.key)
             auth = "relay-key"
+            auth_sha = short_sha(state.key)
         facts = body_facts(body)
         if not state.take_turn():
-            state.log(dict(facts, path=path, size=len(body), auth=auth, status="over-cap"))
+            state.log(dict(facts, path=path, size=len(body), auth=auth, auth_sha=auth_sha, status="over-cap"))
             self.send_response(529)
             self.send_header("content-type", "application/json")
             self.end_headers()
             self.wfile.write(b'{"type":"error","error":{"type":"overloaded_error","message":"the run reached its cap"}}')
             return
         r, w = os.pipe()
-        cmd = ["curl", "-sS", "-N", "-i", "--proto", "=https", "-X", "POST", "--data-binary", "@-", "-H", "@/dev/fd/%d" % r,
+        cmd = ["curl", "-sS", "-N", "-i", "--suppress-connect-headers", "--proto", "=https", "-X", "POST", "--data-binary", "@-", "-H", "@/dev/fd/%d" % r,
                "--max-time", "900", state.args.upstream.rstrip("/") + self.path]
         if state.args.allow_http_upstream:
             cmd[cmd.index("=https")] = "=http,https"
@@ -188,7 +222,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             proc.kill()
         finally:
             proc.wait()
-            state.log(dict(facts, path=path, size=len(body), auth=auth, status=status or 502, tokens=tokens, head_sent=sent_head))
+            state.log(dict(facts, path=path, size=len(body), auth=auth, auth_sha=auth_sha, status=status or 502, tokens=tokens, head_sent=sent_head))
 
     @staticmethod
     def read_head(stream):

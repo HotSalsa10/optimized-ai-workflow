@@ -1,6 +1,10 @@
 # The answers the bench project's owner gives /method-setup (step 10.3;
-# docs/plans/step10.md S1): the shop owner, not a programmer, with the Best
-# results profile. The runner writes them as .claude/setup-answers.txt in M's
+# docs/plans/step10.md S1, S12; A85 (9)): the shop owner, not a programmer,
+# with the Best results profile. Each answer restates what the bench
+# project's README, written at 10.1 before the kit, tells every arm; none
+# adds a rule or a fact of its own (the design note: the owner's setup facts
+# go to every arm), and the kit's checker refuses an answer that matches a
+# fact's trigger. The runner writes them as .claude/setup-answers.txt in M's
 # copy of the bench project and runs setup-write, after the release's sync.
 DECIDES	claude
 REPORTS	short
@@ -8,9 +12,8 @@ PACE	small
 TOUCHES	money
 STRICT	standard
 PROFILE	best
-PROJECT_WHAT	The books of my craft shop: invoices, credit notes, stock and the monthly sales report.
-NEVER_WRONG	An amount on an invoice, a credit note or the monthly report.
-RULE	Never change the books in books/ to make a figure come out right. Why: they are the shop's real records.
+PROJECT_WHAT	The books of a small craft shop: invoices, credit notes, stock and the monthly sales report.
+NEVER_WRONG	The shop's books in books/, which are its real books.
 HOW_IT_STARTS	python3 -m hcbooks report 2026-03
 TEST_COMMAND	python3 -m unittest discover -s tests
 PRODUCT_PATH	hcbooks

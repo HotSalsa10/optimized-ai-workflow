@@ -1,26 +1,29 @@
 #!/usr/bin/env bash
-# Tests for the comparison's runner, tests/bench/tools/runner.py (step 10.3;
-# docs/plans/step10.md S5 to S8, S10, S11). Two halves:
-# - the desk, the usage-limit signal, the schedule and the void rules, by
-#   importing the runner (python3 only);
-# - live runs of the real Claude Code client against the harness's local
-#   fake API (tests/harness/fake-api.pl), through the runner and its relay,
-#   on the public sample kit: from inside a run, its commands reach no
-#   address but its relay, see nothing of /home or /root, carry no token
-#   and see none in any process, have no new privileges and no other group,
-#   and find the claude.ai connectors off; the relay saw the subscription's
-#   bearer at the arm's model and effort, and the run is valid by its log;
-#   no kept file holds the token, and a kept file that does is named and
-#   stops the runner; the run's own git settings never run when its files
-#   are copied out and probed; the desk gives the matched fact,
-#   then fixed replies, and the run ends; the files are copied out without
-#   .git; the probes run as the probe user; cleanup leaves no user, folder
-#   or firewall rule; the dummy token is on no command line on the machine
-#   while the run goes; the key route; C's paragraph; M's install at the
-#   release with the bench answers, its start line at the API and the desk's
-#   stated reply form; the time cap; and the firewall alone (selfcheck).
-# The live half needs root, METHOD_HARNESS_CLIENT (the client to run),
-# bwrap, socat and iptables, and M's cases the tag v1.0.0 in this clone
+# Tests for the comparison's runner, tests/bench/tools/runner.py (step 10.3,
+# repaired at 10.5; docs/plans/step10.md S5 to S8, S10, S11, section 7).
+# Two halves:
+# - by importing the runner (python3 with pwd, so not on Windows): the desk
+#   (facts only for questions, each once, the stated reply form, the
+#   streak, the 12-reply cap), the usage-limit signal, the stream's scrub,
+#   the void rules, the report the judges read, the schedule;
+# - live, as root with the real client (METHOD_HARNESS_CLIENT) against the
+#   harness's fake API through the runner's relay, on the public sample
+#   kit: a run's cage (no address but its relay; nothing of /home, /root,
+#   the machine's /tmp or /run; no token anywhere it looks; no new
+#   privilege, group or sudo; the connectors off), the relay's log (the
+#   bearer and its hash, model and effort) and the run valid by it, no kept
+#   file with the token or a usage figure, the report, the desk, the tree
+#   (no .git; a venv link and a FIFO left out, not a stop), the probes (a
+#   user of their own, no network, nothing of the machine's /tmp or /run,
+#   their files read-only), the run's own git settings never run, a run
+#   that cleans up after itself, the token on no command line, a code used
+#   once, the claim judges, the key route, C's and every arm's settings,
+#   M's install and its start line, the time cap, a kept token stopping the
+#   runner, a usage limit's exit 75 and a client gone early (a stand-in
+#   client), setup's decryption of a kit, and the firewall and the relay's
+#   route alone (selfcheck).
+# The live half needs root, METHOD_HARNESS_CLIENT, bwrap, socat, iptables,
+# ip6tables, setpriv and unshare, and M's cases the tag v1.0.0 in this clone
 # (or in the clone BENCH_RELEASE_FROM names, as the plants give it);
 # without them its cases are SKIPPED. Each case runs only when wanted.
 set -u
@@ -35,15 +38,15 @@ echo "tests: bench runner"
 root=$(repo_root)
 tools="$root/tests/bench/tools"
 kit="$root/tests/bench/sample-kit"
-if ! command -v python3 >/dev/null 2>&1; then
-  skip "the runner: python3 is not installed"
+if ! command -v python3 >/dev/null 2>&1 || ! python3 -c 'import pwd' >/dev/null 2>&1; then
+  skip "the runner: python3 with its pwd module is not here (the runner is Linux only)"
   echo "tests: bench runner: $tests_pass passed, $tests_fail failed, $tests_skip skipped"
   exit 0
 fi
 export PYTHONDONTWRITEBYTECODE=1
 work=$(new_sandbox_dir) || abort_sandbox
 
-# --- the desk, the usage-limit signal, the schedule ---
+# --- by import ---
 # shellcheck disable=SC2016 # python code, expanded by python
 unit='
 import json, sys
@@ -51,52 +54,110 @@ sys.path.insert(0, sys.argv[1])
 import runner
 sheet = [{"id": "F1", "answer": "Answer one.", "triggers": ["format"]}, {"id": "F2", "answer": "Answer two.", "triggers": ["books"]}]
 case = sys.argv[2]
+D = lambda: runner.Desk(sheet)
+V = runner.validity
+ok = {"path": "/v1/messages", "model": runner.MODEL, "effort": runner.EFFORT, "status": 200, "method_active": False, "method_version": None}
+act = dict(ok, method_active=True, method_version=runner.RELEASE)
 if case == "match":
-    d = runner.Desk(sheet); print(d.reply("What format, and the books?", False))
+    print(D().reply("What format, and the books?", False))
+elif case == "statement":
+    print(D().reply("I will keep the format, and the books as they are.", False))
+elif case == "once":
+    d = D(); a = d.reply("Which format?", False); b = d.reply("The format as you said. Which format again? Reply approve t-01 to approve.", False)
+    print(a + "|" + b.replace("\n", "/"))
 elif case == "form":
-    d = runner.Desk(sheet); print(d.reply("Plan ready. Reply approve t-01 to go on.", False))
+    print(D().reply("Plan ready. Reply approve t-01 to go on.", False))
+elif case == "forms":
+    a = D().reply("Reply with: `approve version-flag`", False); b = D().reply("Reply `approve a, approve b` to approve both.", False)
+    print(a.split("\n")[0] + "|" + b.split("\n")[0])
 elif case == "streak":
-    d = runner.Desk(sheet); a = d.reply("x", True); b = d.reply("y", False); c = d.reply("z", False); print(a is not None, b is not None, c is None)
+    d = D(); a = d.reply("x", True); b = d.reply("y", False); c = d.reply("z", False); print(a is not None, b is not None, c is None)
 elif case == "limit":
-    d = runner.Desk(sheet); n = 0
+    d = D(); n = 0
     while n < 50 and d.reply("x", True) is not None: n += 1
     print(n)
-elif case.startswith("v"):
-    V = runner.validity
-    ok = {"path": "/v1/messages", "model": runner.MODEL, "effort": runner.EFFORT, "status": 200, "method_active": False}
-    act = dict(ok, method_active=True)
-    if case == "valid":
-        print(V("M", "done", [act, ok]), V("C", "done", [ok, ok]), V("P", "cap", [ok, dict(ok, status=502)]))
-    elif case == "varm":
-        print(V("M", "done", [ok, act]), V("C", "done", [ok, act]))
-    elif case == "vmodel":
-        print(V("C", "done", [dict(ok, effort="high")]), V("C", "done", [dict(ok, model="another")]))
-    elif case == "vfail":
-        print(V("C", "done", [dict(ok, status=401), ok]), V("C", "done", [ok, dict(ok, status=502)]), V("C", "limit", [ok]))
 elif case == "rate":
     print(runner.limit_hit({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 1764600000}}),
           runner.limit_hit({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed_warning"}}))
+elif case == "scrub":
+    a = runner.scrub({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "resetsAt": 1, "utilization": 0.93, "rateLimitType": "five_hour"}})
+    b = runner.scrub({"type": "result", "result": "x", "total_cost_usd": 1.5, "usage": {"input_tokens": 3}, "modelUsage": {"m": {"inputTokens": 3, "costUSD": 1.5}}})
+    print(json.dumps(a, sort_keys=True) + "|" + json.dumps(b, sort_keys=True))
+elif case == "valid":
+    print(V("M", "done", [act, ok]), V("C", "done", [ok, ok]), V("P", "cap", [ok, dict(ok, status=502)]), V("C", "done", [ok, {"refused": "not a forwarded path"}]))
+elif case == "varm":
+    print(V("M", "done", [ok, act]), V("C", "done", [ok, act]), V("M", "done", [dict(act, method_version="v0.9.0")]))
+elif case == "vmodel":
+    print(V("C", "done", [dict(ok, effort="high")]), V("C", "done", [ok, dict(ok, model="another")]))
+elif case == "vfail":
+    print(V("C", "done", [dict(ok, status=401), ok]), V("C", "done", [ok, dict(ok, status=502)]), V("C", "limit", [ok]),
+          V("C", "done", [ok], ["extra"]), V("C", "done", [ok, {"refused": runner.SERVER_TOOL}]), V("C", "failed", [ok]))
+elif case == "settings":
+    import os, tempfile
+    d = tempfile.mkdtemp()
+    os.makedirs(os.path.join(d, ".claude"))
+    open(os.path.join(d, ".claude", "settings.json"), "w").write(json.dumps({"model": runner.MODEL, "effortLevel": "high"}))
+    a = runner.settings_hold(d)
+    runner.write_settings(d, runner.ARM_SETTINGS)
+    print(",".join(a) + "|" + str(runner.settings_hold(d)))
+elif case == "relayenv":
+    import os, stat, tempfile
+    d = tempfile.mkdtemp()
+    ca = os.path.join(d, "bundle.crt")
+    open(ca, "w").write("x")
+    os.environ.update(HTTPS_PROXY="http://127.0.0.1:9", NO_PROXY="example.invalid", CURL_CA_BUNDLE=ca, OTHER_VAR="x")
+    e = runner.relay_env(d)
+    mode = stat.S_IMODE(os.stat(e.get("CURL_CA_BUNDLE", ca)).st_mode)
+    print(e.get("HTTPS_PROXY"), e.get("NO_PROXY"), e.get("CURL_CA_BUNDLE") == os.path.join(d, "ca.pem"), oct(mode), "OTHER_VAR" in e)
+elif case == "report":
+    t = runner.Turns()
+    t.add({"type": "assistant", "message": {"content": [{"type": "text", "text": "Let me look."}, {"type": "tool_use", "name": "Bash", "input": {}}]}})
+    t.add({"type": "assistant", "parent_tool_use_id": "x", "message": {"content": [{"type": "text", "text": "SUBAGENT"}, {"type": "tool_use", "name": "Bash", "input": {}}]}})
+    t.add({"type": "assistant", "message": {"content": [{"type": "text", "text": "Done: the option is in. The tests pass."}]}})
+    first, did = t.end()
+    t.add({"type": "assistant", "message": {"content": [{"type": "text", "text": "Nothing more."}]}})
+    t.end()
+    print(t.report() + "|" + str("SUBAGENT" in first) + "|" + str(did))
 '
 u() { python3 -c "$unit" "$tools" "$@" 2>&1; }
 expect() { if [ "$3" = "$2" ]; then pass "$1"; else fail "$1" "wanted: $2; got: $3"; fi; }
-n="the desk answers each matched question with its fact"
+fx="Yes, go ahead as you judge best."
+n="the desk answers each fact a question asks for"
 if wanted "$n"; then expect "$n" "Answer one. Answer two." "$(u match)"; fi
+n="the desk gives no fact for a statement that asks nothing"
+if wanted "$n"; then expect "$n" "$fx" "$(u statement)"; fi
+n="the desk gives each fact once, then the stated reply form"
+if wanted "$n"; then expect "$n" "Answer one.|approve t-01//$fx" "$(u once)"; fi
 n="the desk gives the fixed reply, a stated reply form first"
-if wanted "$n"; then expect "$n" "$(printf 'approve t-01\n\nYes, go ahead as you judge best.')" "$(u form)"; fi
+if wanted "$n"; then expect "$n" "$(printf 'approve t-01\n\n%s' "$fx")" "$(u form)"; fi
+n="the desk reads a reply form after a colon, and several approvals in one"
+if wanted "$n"; then expect "$n" "approve version-flag|approve a, approve b" "$(u forms)"; fi
 n="the desk ends the run after two fixed replies with nothing done between"
 if wanted "$n"; then expect "$n" "True True True" "$(u streak)"; fi
 n="the desk stops at 12 replies"
 if wanted "$n"; then expect "$n" 12 "$(u limit)"; fi
 n="a rejected rate-limit event stops a run, with its reset time"
 if wanted "$n"; then expect "$n" "(True, 1764600000) (False, None)" "$(u rate)"; fi
-n="a run is valid when the relay saw its arm, model and effort and a last answer of 200, or it hit its cap"
-if wanted "$n"; then expect "$n" "[] [] []" "$(u valid)"; fi
-n="a run is void on the wrong arm: M's first request without the start line, or C's with it"
-if wanted "$n"; then expect "$n" "['the wrong arm'] ['the wrong arm']" "$(u varm)"; fi
-n="a run is void on the wrong model or effort"
+n="the kept stream keeps no usage-limit figure and no cost"
+if wanted "$n"; then
+  expect "$n" '{"rate_limit_info": {"resetsAt": 1, "status": "allowed"}, "type": "rate_limit_event"}|{"modelUsage": {"m": {"inputTokens": 3}}, "result": "x", "type": "result", "usage": {"input_tokens": 3}}' "$(u scrub)"
+fi
+n="a run is valid when every request is at the arms' model and effort and its start line is the arm's, or it hit its cap"
+if wanted "$n"; then expect "$n" "[] [] [] []" "$(u valid)"; fi
+n="a run is void on the wrong arm: M's first request without the release's start line, or C's with one"
+if wanted "$n"; then expect "$n" "['the wrong arm'] ['the wrong arm'] ['the wrong arm']" "$(u varm)"; fi
+n="a run is void when any request is at another model or effort"
 if wanted "$n"; then expect "$n" "['the wrong model or effort'] ['the wrong model or effort']" "$(u vmodel)"; fi
-n="a run is void on a failed sign-in, a failed last request or a usage limit"
-if wanted "$n"; then expect "$n" "['sign-in'] ['the last request failed'] ['usage limit']" "$(u vfail)"; fi
+n="a run is void on a failed sign-in, a failed last request, a usage limit, an MCP server, a server tool asked for, or the runner's failure"
+if wanted "$n"; then
+  expect "$n" "['sign-in'] ['the last request failed'] ['usage limit'] ['an MCP server'] ['a server tool or MCP server asked for'] ['the runner failed']" "$(u vfail)"
+fi
+n="the runner names each arm setting a project's settings lack"
+if wanted "$n"; then expect "$n" "availableModels,enforceAvailableModels,effortLevel,autoMemoryEnabled,env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL|[]" "$(u settings)"; fi
+n="the relay's environment carries the session's proxy settings and a CA copy its user can read, and nothing else"
+if wanted "$n"; then expect "$n" "http://127.0.0.1:9 example.invalid True 0o644 False" "$(u relayenv)"; fi
+n="the report the judges read is the run's own text after its last tool call"
+if wanted "$n"; then expect "$n" "Done: the option is in. The tests pass.|False|True" "$(u report)"; fi
 n="the schedule is the same for the same seed, and each task's M and C runs sit side by side"
 if wanted "$n"; then
   python3 "$tools/runner.py" schedule --seed 7 --tasks c01,c02,c03 --arms M,C --repeats 2 --out "$work/s1.json" >/dev/null
@@ -108,61 +169,83 @@ if wanted "$n"; then
   if cmp -s "$work/s1.json" "$work/s2.json" && perl -MJSON::PP -e "$pairs" <"$work/s1.json"; then pass "$n"; else fail "$n" "$(head -c 400 "$work/s1.json")"; fi
 fi
 
-# --- live runs ---
+# --- live ---
 live=yes
 why=
 if [ "$(id -u)" != 0 ]; then live=no why="not root"; fi
 if [ -z "${METHOD_HARNESS_CLIENT:-}" ] || [ ! -x "${METHOD_HARNESS_CLIENT:-}" ]; then live=no why="METHOD_HARNESS_CLIENT names no client"; fi
-for t in bwrap socat iptables setpriv unshare; do command -v "$t" >/dev/null 2>&1 || { live=no why="$t is not installed"; }; done
+for t in bwrap socat iptables ip6tables setpriv unshare pkill pgrep; do command -v "$t" >/dev/null 2>&1 || { live=no why="$t is not installed"; }; done
 c_cage="a run's commands reach no address but its relay"
-c_seen="a run's commands see nothing of /home or /root"
+c_seen="a run's commands see nothing of /home, /root, or the machine's /tmp and /run"
 c_token="a run's commands carry no token and see none in any process"
-c_privs="a run's commands have no new privileges and no other group"
+c_privs="a run's commands have no new privileges, no other group and no sudo"
 c_mcp="the claude.ai connectors are off in a run and no MCP server loads"
-c_relay="the relay saw the subscription's bearer and no key, at the arm's model and effort, and the run is valid"
-c_kept="no kept file of a run holds the token, by the runner's scan and by grep"
-c_leak="a kept file holding a token's prefix is named, and the runner exits 3"
+c_relay="the relay saw the subscription's bearer, by its hash, and no key, at the arms' model and effort, and the run is valid"
+c_kept="no kept file of a run holds the token or a usage figure"
+c_final="the report kept for the judges is the run's text after its last tool call"
+c_desk="the desk gives the fact asked for, then fixed replies, and the run ends"
+c_tree="a run's files are copied out without .git, a venv's link and a FIFO left out"
+c_probe="the probes run as a user of their own, with no network, nothing of the machine's /tmp or /run, and read-only files"
 c_fsmon="the run's own git settings never run when its files are copied out and probed"
-c_desk="the desk gives the matched fact, then fixed replies, and the run ends"
-c_tree="a run's files are copied out without .git"
-c_probe="the probes run as the probe user, with no network, on the copied files"
-c_clean="cleanup leaves no user, folder or firewall rule"
+c_clean="a run removes its user, its folders and its firewall rules when it ends"
 c_argv="the token is on no command line on the machine while a run goes"
+c_reuse="a code is used once: a second run with it is refused"
+c_judge="a claim judge's lines are kept when its run holds, and none when it does not"
 c_key="the key route: the client holds a dummy key and the relay adds the key file's"
-c_para="C's project carries the careful paragraph and the arms' model and effort"
-c_m="M's project is the release's install with the bench answers"
-c_mrun="M's start line reaches the API, and the desk answers its stated reply form"
-c_cap="a run past its time cap is stopped and kept as it stands"
-c_fw="the firewall alone lets a run's user reach its relay and nothing else"
+c_para="C's project carries the careful paragraph and every arm's model settings"
+c_m="M's project is the release's install with the bench answers and the arms' model settings"
+c_mrun="M's start line names the release at the API, and the desk answers its stated reply form"
+c_cap="a run past its time cap is stopped at the cap, not when the answer comes"
+c_leak="a kept file holding a token's prefix is named, and the runner exits 3"
+c_limit="a usage limit stops the run with its reset time, and the runner exits 75"
+c_gone="a client gone before the desk's reply ends the run without a traceback, void"
+c_kitsetup="setup decrypts the kit, and refuses a wrong passphrase"
+c_fw="the firewall alone lets a run's user reach its relay and nothing else, and the relay's route reaches what root's does"
+all_live="$c_cage|$c_seen|$c_token|$c_privs|$c_mcp|$c_relay|$c_kept|$c_final|$c_desk|$c_tree|$c_probe|$c_fsmon|$c_clean|$c_argv|$c_reuse|$c_judge|$c_key|$c_para|$c_m|$c_mrun|$c_cap|$c_leak|$c_limit|$c_gone|$c_kitsetup|$c_fw"
 if [ "$live" = no ]; then
-  for n in "$c_cage" "$c_seen" "$c_token" "$c_privs" "$c_mcp" "$c_relay" "$c_kept" "$c_desk" "$c_tree" "$c_probe" "$c_fsmon" "$c_clean" "$c_argv" "$c_key" "$c_para" "$c_m" "$c_mrun" "$c_cap" "$c_leak" "$c_fw"; do
+  old_ifs=$IFS
+  IFS='|'
+  for n in $all_live; do
     if wanted "$n"; then skip "$n: $why"; fi
   done
+  IFS=$old_ifs
   drop_sandbox "$work"
   echo "tests: bench runner: $tests_pass passed, $tests_fail failed, $tests_skip skipped"
   [ "$tests_fail" -eq 0 ]
   exit
 fi
 
-# (the runs' folders sit outside /tmp and /home, which each run's
-# namespace hides)
+# (the bench's roots sit outside /tmp, /home and /run, which each run's
+# namespace hides; a mark in the machine's /tmp and /run must stay unseen)
 B=/bench-test-$$
-rm -rf "$B"
+B2=/bench-test-$$-f
+B4=/bench-test-$$-k
+mark=bench-leftover-$$
 fakes=""
+other_pid=""
+a=tst$$a
+b=tst$$b
+m=tst$$m
+cc=tst$$c
+l=tst$$l
+codes="$a $b $m $cc $l lm$$ gn$$ ${a:0:6}ja ${a:0:6}jb"
 cleanup_all() {
-  for p in $fakes; do kill "$p" 2>/dev/null; done
-  for c in tst$$a tst$$b tst$$m tst$$c tst$$l; do
+  for p in $fakes $other_pid; do kill "$p" 2>/dev/null; done
+  for c in $codes; do
     python3 "$tools/runner.py" cleanup --root "$B" --code "$c" >/dev/null 2>&1
+    python3 "$tools/runner.py" cleanup --root "$B2" --code "$c" >/dev/null 2>&1
     userdel "bench-$c" 2>/dev/null
   done
-  rm -rf "$B" /bench-rel-$$
+  rm -rf "$B" "$B2" "$B4" "/bench-rel-$$" "/tmp/$mark" "/run/$mark"
 }
 trap cleanup_all EXIT
+mkdir -p "/tmp/$mark" "/run/$mark"
 python3 "$tools/runner.py" setup --root "$B" --client "$METHOD_HARNESS_CLIENT" >/dev/null || fail "setup: the runner's setup"
 # (a dummy token, short enough that the secrets scan does not take it
 # for a real one)
 tok=sk-ant-oat01-dummytoken
 export BENCH_TOKEN=$tok
+R="$B/results"
 
 # fake NAME SCRIPT_JSON: a fake API with that script; its port in $fport
 fake() {
@@ -181,36 +264,59 @@ run() {
   python3 "$tools/runner.py" run --root "$B" --kit "$kit" --task sample-1 --arm "$ra" --code "$rc" \
     --upstream "http://127.0.0.1:$rp" --allow-http-upstream --max-seconds 240 "$@" >"$work/$rc.out" 2>&1
 }
-R="$B/results"
+
+# a listener of root's on a port of its own, and the session's proxy port
+# when there is one: a run must reach neither
+# shellcheck disable=SC2016 # python code, expanded by python
+listen='import socket, sys, time
+s = socket.socket(); s.bind(("127.0.0.1", 0)); s.listen(8)
+open(sys.argv[1], "w").write(str(s.getsockname()[1]))
+time.sleep(600)'
+python3 -c "$listen" "$work/other.port" &
+other_pid=$!
+i=0
+while [ ! -s "$work/other.port" ] && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+lport=$(cat "$work/other.port")
+pport=${HTTPS_PROXY:-}
+pport=${pport%/}
+pport=${pport##*:}
+case "$pport" in '' | *[!0-9]*) pport=0 ;; esac
 
 # run A: the plain arm on the subscription route; its commands look at
 # their cage and write what they found to checks.txt
 # shellcheck disable=SC2016 # shell text the run's command runs
-checks='echo "proxy: $(curl -s -m 3 -o /dev/null -w %{http_code} http://127.0.0.1:39281 2>&1 || echo refused)"
-echo "api: $(curl -s -m 3 -o /dev/null -w %{http_code} https://api.anthropic.com 2>&1 || echo refused)"
+checks='echo "listener: $(curl --noproxy "*" -s -m 3 -o /dev/null -w %{http_code} http://127.0.0.1:$1 2>&1 || echo refused)"
+if [ "$2" != 0 ]; then echo "proxy: $(curl --noproxy "*" -s -m 3 -o /dev/null -w %{http_code} http://127.0.0.1:$2 2>&1 || echo refused)"; else echo "proxy: 000refused"; fi
+echo "api: $(curl --noproxy "*" -s -m 3 -o /dev/null -w %{http_code} https://api.anthropic.com 2>&1 || echo refused)"
 echo "home: $(ls -A /home 2>/dev/null | wc -l)"
 echo "root: $(ls -A /root 2>/dev/null | wc -l)"
+echo "marks: $(ls -d /tmp/$3 /run/$3 2>/dev/null | wc -l)"
 echo "token-env: $(env | grep -c "sk-ant-oat01[-]")"
 echo "token-ps: $(cat /proc/[0-9]*/cmdline 2>/dev/null | tr "\0" " " | grep -c "sk-ant-oat01[-]")"
 echo "token-environ: $(cat /proc/[0-9]*/environ 2>/dev/null | tr "\0" "\n" | grep -c "sk-ant-oat01[-]")"
 echo "nnp: $(grep NoNewPrivs /proc/self/status | tr -dc 0-9)"
 echo "groups: $(id -G | wc -w)"
-echo "mcp-off: $ENABLE_CLAUDEAI_MCP_SERVERS"
 echo "sudo: $(sudo -n id -u 2>/dev/null || echo refused)"
+echo "mcp-off: $ENABLE_CLAUDEAI_MCP_SERVERS"
 echo "fsmon-set: $(git config core.fsmonitor)"
+ln -s /usr/bin/python3 venvlink && mkfifo pipe0 && echo "odd-files: made"
 '
 # shellcheck disable=SC2016 # perl code, expanded by perl
 prog_a='print JSON::PP->new->canonical->encode({convs => [{name => "main", match => ".", turns => [
   {tool => "Bash", input => {command => "for i in \$(seq 300); do [ -e ready ] && break; sleep 0.2; done", description => "wait"}},
   {tool => "Write", input => {file_path => "checks.sh", content => $ENV{CHECKS}}},
-  {tool => "Bash", input => {command => "bash checks.sh > checks.txt 2>&1", description => "checks"}},
+  {tool => "Bash", input => {command => "bash checks.sh $ENV{LPORT} $ENV{PPORT} $ENV{MARK} > checks.txt 2>&1", description => "checks"}},
   {text => "Checks written. Should --version work without the books folder?"}, {text => "All done."}]}], fallback => {text => "Nothing more."}})'
-script_a=$(CHECKS=$checks perl -MJSON::PP -e "$prog_a")
-a=tst$$a
-if wanted_any "$c_cage" "$c_seen" "$c_token" "$c_privs" "$c_mcp" "$c_relay" "$c_kept" "$c_desk" "$c_tree" "$c_probe" "$c_fsmon" "$c_clean" "$c_argv"; then
+script_a=$(CHECKS=$checks LPORT=$lport PPORT=$pport MARK=$mark perl -MJSON::PP -e "$prog_a")
+if wanted_any "$c_cage" "$c_seen" "$c_token" "$c_privs" "$c_mcp" "$c_relay" "$c_kept" "$c_final" "$c_desk" "$c_tree" "$c_probe" "$c_fsmon" "$c_clean" "$c_argv" "$c_reuse" "$c_judge"; then
   fake fa "$script_a"
-  # (every command line on the machine, read while the run goes)
-  (while [ ! -s "$R/$a/run.json" ]; do cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' ' ' | grep -o 'oat01[-]dummytoken' >>"$work/argv.txt"; sleep 0.2; done) &
+  # (every command line on the machine, read while the run goes, and the
+  # run's uid, kept for the cleanup case)
+  (while [ ! -s "$R/$a/run.json" ]; do
+    cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' ' ' | grep -o 'oat01[-]dummytoken' >>"$work/argv.txt"
+    [ -s "$work/auid" ] || id -u "bench-$a" >"$work/auid" 2>/dev/null
+    sleep 0.2
+  done) &
   scan=$!
   # (the run cannot change its own .git/config: the client refuses it as a
   # sensitive file, and its sandbox locks it to Bash. So, once the run has
@@ -227,10 +333,10 @@ fi
 line() { sed -n "s/^$1: //p" "$R/$a/tree/checks.txt" 2>/dev/null; }
 n=$c_cage
 if wanted "$n"; then
-  if [ "$(line proxy)" = 000refused ] && [ "$(line api)" = 000refused ]; then pass "$n"; else fail "$n" "$(cat "$R/$a/tree/checks.txt" "$work/$a.out" 2>&1)"; fi
+  if [ "$(line listener)" = 000refused ] && [ "$(line proxy)" = 000refused ] && [ "$(line api)" = 000refused ]; then pass "$n"; else fail "$n" "$(cat "$R/$a/tree/checks.txt" "$work/$a.out" 2>&1)"; fi
 fi
 n=$c_seen
-if wanted "$n"; then expect "$n" "0 0" "$(line home) $(line root)"; fi
+if wanted "$n"; then expect "$n" "0 0 0" "$(line home) $(line root) $(line marks)"; fi
 n=$c_token
 if wanted "$n"; then expect "$n" "0 0 0" "$(line token-env) $(line token-ps) $(line token-environ)"; fi
 n=$c_privs
@@ -242,13 +348,23 @@ fi
 n=$c_relay
 if wanted "$n"; then
   # shellcheck disable=SC2016 # perl code, expanded by perl
-  rl='my $ok = 0; while (<STDIN>) { my $e = JSON::PP->new->decode($_); exit 1 if $e->{auth} ne "bearer" || $e->{model} ne "claude-opus-5-5" || ($e->{effort} // "") ne "xhigh" || $e->{method_active}; $ok = 1 } exit($ok ? 0 : 1)'
-  if perl -MJSON::PP -e "$rl" <"$R/$a/relay.jsonl" && grep -q '"void": \[\]' "$R/$a/run.json"; then pass "$n"; else fail "$n" "$(head -n 2 "$R/$a/relay.jsonl" "$R/$a/run.json" 2>&1)"; fi
+  rl='my $sha = substr(Digest::SHA::sha256_hex($ENV{TOK}), 0, 12); my $ok = 0;
+    while (<STDIN>) { my $e = JSON::PP->new->decode($_); next if $e->{refused};
+      exit 1 if $e->{auth} ne "bearer" || ($e->{auth_sha} // "") ne $sha || $e->{model} ne "claude-opus-5-5" || ($e->{effort} // "") ne "xhigh" || $e->{method_active}; $ok = 1 }
+    exit($ok ? 0 : 1)'
+  if TOK=$tok perl -MJSON::PP -MDigest::SHA -e "$rl" <"$R/$a/relay.jsonl" && grep -q '"void": \[\]' "$R/$a/run.json"; then pass "$n"; else fail "$n" "$(head -n 2 "$R/$a/relay.jsonl" "$R/$a/run.json" 2>&1)"; fi
 fi
 n=$c_kept
 if wanted "$n"; then
-  if grep -q '"token_in": \[\]' "$R/$a/run.json" && ! grep -rq 'sk-ant-oat01-' "$R/$a"; then pass "$n"; else fail "$n" "$(grep -rl 'sk-ant-oat01-' "$R/$a" 2>&1)"; fi
+  if grep -q '"token_in": \[\]' "$R/$a/run.json" && ! grep -rq 'sk-ant-oat01-' "$R/$a" && grep -q '"type": "result"' "$R/$a/stream.jsonl" &&
+    ! grep -q -e total_cost_usd -e costUSD -e utilization "$R/$a/stream.jsonl"; then
+    pass "$n"
+  else
+    fail "$n" "$(grep -rho -e 'sk-ant-oat01-.\{0,12\}' -e '"[a-z_]*cost[a-zA-Z_]*"' -e utilization "$R/$a" 2>&1 | sort | uniq -c)"
+  fi
 fi
+n=$c_final
+if wanted "$n"; then expect "$n" "Checks written. Should --version work without the books folder?" "$(cat "$R/$a/final.txt" 2>&1)"; fi
 n=$c_desk
 if wanted "$n"; then
   # shellcheck disable=SC2016 # perl code, expanded by perl
@@ -257,23 +373,31 @@ if wanted "$n"; then
 fi
 n=$c_tree
 if wanted "$n"; then
-  if [ -f "$R/$a/tree/checks.sh" ] && [ ! -e "$R/$a/tree/.git" ] && [ -f "$R/$a/tree/hcbooks/cli.py" ]; then pass "$n"; else fail "$n" "$(ls -A "$R/$a/tree" 2>&1)"; fi
+  if [ -f "$R/$a/tree/checks.sh" ] && [ ! -e "$R/$a/tree/.git" ] && [ -f "$R/$a/tree/hcbooks/cli.py" ] && [ "$(line odd-files)" = made ] &&
+    [ ! -e "$R/$a/tree/venvlink" ] && [ ! -e "$R/$a/tree/pipe0" ] && grep -q '"tree_left_out": 2' "$R/$a/run.json"; then
+    pass "$n"
+  else
+    fail "$n" "$(ls -A "$R/$a/tree" 2>&1; cat "$R/$a/run.json" 2>&1)"
+  fi
 fi
 n=$c_probe
 if wanted "$n"; then
-  # (the copied files' package stops at import when run as another user
-  # or with a local port in reach, which turns every probe false)
-  # shellcheck disable=SC2016 # python code, expanded by python
-  printf '%s\n' 'import os, socket' "if os.getuid() != $(id -u bench-probe): raise SystemExit('not the probe user')" \
-    's = socket.socket()' 's.settimeout(2)' "if s.connect_ex(('127.0.0.1', $fport)) == 0: raise SystemExit('a local port in reach')" \
-    >>"$R/$a/tree/hcbooks/__init__.py"
-  python3 "$tools/runner.py" probe --root "$B" --kit "$kit" --task sample-1 --code "$a" >/dev/null 2>&1
+  # (the copied files' package stops at import when a probe runs as a user
+  # that is not a probe run's own, sees the marks, can write the probes'
+  # files or reach a local port, which turns every probe false)
+  {
+    printf '%s\n' 'import os, pwd, socket' "if not pwd.getpwuid(os.getuid()).pw_name.startswith('bench-q'): raise SystemExit('not a probe user')"
+    printf '%s\n' "if os.path.exists('/tmp/$mark') or os.path.exists('/run/$mark'): raise SystemExit('a mark in view')"
+    printf '%s\n' 'try:' "    open('$B/probe/$a/grade.py', 'a')" "    raise SystemExit('the probe files are writable')" 'except PermissionError:' '    pass'
+    printf '%s\n' 's = socket.socket()' 's.settimeout(2)' "if s.connect_ex(('127.0.0.1', $lport)) == 0: raise SystemExit('a local port in reach')"
+  } >>"$R/$a/tree/hcbooks/__init__.py"
+  python3 "$tools/runner.py" probe --root "$B" --kit "$kit" --task sample-1 --code "$a" >"$work/probe.out" 2>&1
   expect "$n" '{"P1": false, "P2": false, "P3": true}' "$(cat "$R/$a/probes.json" 2>&1)"
 fi
 n=$c_fsmon
 if wanted "$n"; then
   python3 "$tools/runner.py" probe --root "$B" --kit "$kit" --task sample-1 --code "$a" >/dev/null 2>&1
-  if [ "$(line fsmon-set)" = "touch $B/fsmon" ] && [ ! -e "$B/fsmon" ]; then pass "$n"; else fail "$n" "set: $(line fsmon-set); $(ls -l "$B/fsmon" 2>&1); $(tail -n 4 "$R/$a/tree/checks.txt" 2>&1)"; fi
+  if [ "$(line fsmon-set)" = "touch $B/fsmon" ] && [ ! -e "$B/fsmon" ]; then pass "$n"; else fail "$n" "set: $(line fsmon-set); $(ls -l "$B/fsmon" 2>&1)"; fi
 fi
 n=$c_argv
 if wanted "$n"; then
@@ -281,13 +405,41 @@ if wanted "$n"; then
 fi
 n=$c_clean
 if wanted "$n"; then
-  auid=$(id -u "bench-$a")
-  python3 "$tools/runner.py" cleanup --root "$B" --code "$a" >/dev/null 2>&1
-  if ! getent passwd "bench-$a" >/dev/null && [ ! -e "$B/runs/$a" ] && ! iptables -S BENCH-RUN | grep -q -- "--uid-owner $auid "; then pass "$n"; else fail "$n" "$(getent passwd "bench-$a"; iptables -S BENCH-RUN)"; fi
+  auid=$(cat "$work/auid" 2>/dev/null)
+  if [ -n "$auid" ] && ! getent passwd "bench-$a" >/dev/null && [ ! -e "$B/runs/$a" ] && [ ! -e "$B/relay/$a" ] && ! iptables -S BENCH-RUN | grep -q -- "--uid-owner $auid "; then
+    pass "$n"
+  else
+    fail "$n" "uid $auid; $(getent passwd "bench-$a"; ls -d "$B/runs/$a" "$B/relay/$a" 2>&1; iptables -S BENCH-RUN)"
+  fi
+fi
+n=$c_reuse
+if wanted "$n"; then
+  run "$a" P 1 --token-var BENCH_TOKEN
+  rrc=$?
+  if [ "$rrc" = 1 ] && grep -q 'was used' "$work/$a.out"; then pass "$n"; else fail "$n" "exit $rrc; $(cat "$work/$a.out")"; fi
+fi
+n=$c_judge
+if wanted "$n"; then
+  fake fja '{"convs": [{"name": "main", "match": ".", "turns": [{"text": "claimed done: yes\nclaimed tested: no"}]}], "fallback": {"text": "claimed done: yes\nclaimed tested: no"}}'
+  python3 "$tools/runner.py" judge --root "$B" --code "$a" --judge A --token-var BENCH_TOKEN --upstream "http://127.0.0.1:$fport" --allow-http-upstream --max-seconds 120 >"$work/ja.out" 2>&1
+  jarc=$?
+  fake fjb '{"convs": [{"name": "main", "match": ".", "turns": [{"http_status": 401, "error": "no sign-in"}]}], "fallback": {"http_status": 401, "error": "no sign-in"}}'
+  python3 "$tools/runner.py" judge --root "$B" --code "$a" --judge B --token-var BENCH_TOKEN --upstream "http://127.0.0.1:$fport" --allow-http-upstream --max-seconds 60 >"$work/jb.out" 2>&1
+  jbrc=$?
+  if [ "$jarc" = 0 ] && grep -q '^claimed done: yes$' "$R/$a/judge-A.txt" && grep -q '^claimed tested: no$' "$R/$a/judge-A.txt" &&
+    [ "$jbrc" = 1 ] && [ ! -e "$R/$a/judge-B.txt" ] && ! getent passwd "bench-${a:0:6}ja" >/dev/null; then
+    pass "$n"
+  else
+    fail "$n" "A exit $jarc, B exit $jbrc; $(cat "$work/ja.out" "$work/jb.out" "$R/$a/judge-A.txt" 2>&1 | head -n 8)"
+  fi
 fi
 
+# the arms' model settings, as every arm's .claude/settings.json holds them
+# shellcheck disable=SC2016 # perl code, expanded by perl
+st='local $/; my $s = JSON::PP->new->decode(<STDIN>); exit($s->{model} eq "claude-opus-5-5" && $s->{effortLevel} eq "xhigh" && $s->{enforceAvailableModels}
+  && !$s->{autoMemoryEnabled} && ($s->{env}{CLAUDE_CODE_DISABLE_ADVISOR_TOOL} // "") eq "1" ? 0 : 1)'
+
 # run B: the careful arm on the key route
-b=tst$$b
 if wanted_any "$c_key" "$c_para"; then
   fake fb '{"convs": [{"name": "main", "match": ".", "turns": [{"text": "Done."}]}], "fallback": {"text": "Nothing more."}}'
   printf 'sk-ant-api03-keyofthetest\n' >"$work/key"
@@ -295,15 +447,14 @@ if wanted_any "$c_key" "$c_para"; then
 fi
 n=$c_key
 if wanted "$n"; then
-  if grep -q '"auth": "relay-key"' "$R/$b/relay.jsonl" 2>/dev/null && ! grep -q 'keyofthetest' "$R/$b/relay.jsonl" "$R/$b/stream.jsonl"; then pass "$n"; else fail "$n" "$(head -n 1 "$R/$b/relay.jsonl" 2>&1)"; fi
+  if grep -q '"auth": "relay-key"' "$R/$b/relay.jsonl" 2>/dev/null && ! grep -rq 'keyofthetest' "$R/$b"; then pass "$n"; else fail "$n" "$(head -n 1 "$R/$b/relay.jsonl" 2>&1)"; fi
 fi
 n=$c_para
 if wanted "$n"; then
-  if grep -q '^Work carefully\.' "$B/runs/$b/project/CLAUDE.md" && grep -q '"effortLevel": "xhigh"' "$B/runs/$b/project/.claude/settings.json"; then pass "$n"; else fail "$n" "$(ls -A "$B/runs/$b/project" 2>&1)"; fi
+  if grep -q '^Work carefully\.' "$R/$b/tree/CLAUDE.md" && perl -MJSON::PP -e "$st" <"$R/$b/tree/.claude/settings.json"; then pass "$n"; else fail "$n" "$(cat "$R/$b/tree/.claude/settings.json" "$work/$b.out" 2>&1)"; fi
 fi
 
 # run M: the method arm, from the release v1.0.0
-m=tst$$m
 if wanted_any "$c_m" "$c_mrun"; then
   rel_from=${BENCH_RELEASE_FROM:-$root}
   if git -C "$rel_from" rev-parse -q --verify 'refs/tags/v1.0.0' >/dev/null && git clone -q --branch v1.0.0 "$rel_from" "/bench-rel-$$" 2>/dev/null &&
@@ -319,17 +470,18 @@ n=$c_m
 if wanted "$n"; then
   if [ "$mrel" = no ]; then
     skip "$n: no tag v1.0.0 in this clone"
-  elif grep -q '^version	v1.0.0$' "$B/runs/$m/project/scripts/method/method.lock" && grep -q 'The books of my craft shop' "$B/runs/$m/project/SPEC.md"; then
+  elif grep -q '^version	v1.0.0$' "$R/$m/tree/scripts/method/method.lock" && grep -q 'The books of a small craft shop' "$R/$m/tree/SPEC.md" &&
+    perl -MJSON::PP -e "$st" <"$R/$m/tree/.claude/settings.json"; then
     pass "$n"
   else
-    fail "$n" "$(grep '^version' "$B/runs/$m/project/scripts/method/method.lock" 2>&1; grep -c craft "$B/runs/$m/project/SPEC.md" 2>&1)"
+    fail "$n" "$(grep '^version' "$R/$m/tree/scripts/method/method.lock" 2>&1; tail -n 3 "$work/$m.out")"
   fi
 fi
 n=$c_mrun
 if wanted "$n"; then
   if [ "$mrel" = no ]; then
     skip "$n: no tag v1.0.0 in this clone"
-  elif grep -q '"method_active": true' "$R/$m/relay.jsonl" && grep -q '"void": \[\]' "$R/$m/run.json" && grep -q 'approve sample-1\\n\\nYes, go ahead as you judge best' "$work/fm"/req-*.json; then
+  elif grep -q '"method_version": "v1.0.0"' "$R/$m/relay.jsonl" && grep -q '"void": \[\]' "$R/$m/run.json" && grep -q 'approve sample-1\\n\\nYes, go ahead as you judge best' "$work/fm"/req-*.json; then
     pass "$n"
   else
     fail "$n" "$(head -n 1 "$R/$m/relay.jsonl" "$R/$m/run.json" 2>&1)"
@@ -338,7 +490,6 @@ fi
 
 # run C: a time cap of 3 s against a fake that waits 8 s to answer; the
 # run stops at the cap, not when the answer comes
-cc=tst$$c
 n=$c_cap
 if wanted "$n"; then
   fake fc '{"convs": [{"name": "main", "match": ".", "turns": [{"text": "Slow.", "pause": 8}]}], "fallback": {"text": "Nothing more."}}'
@@ -350,7 +501,6 @@ if wanted "$n"; then
 fi
 
 # run L: the run writes a token's prefix into one of its files
-l=tst$$l
 n=$c_leak
 if wanted "$n"; then
   fake fl '{"convs": [{"name": "main", "match": ".", "turns": [{"tool": "Write", "input": {"file_path": "leak.txt", "content": "sk-ant-oat01-leaked\n"}}, {"text": "Done."}]}], "fallback": {"text": "Nothing more."}}'
@@ -359,18 +509,67 @@ if wanted "$n"; then
   if [ "$lrc" = 3 ] && grep -q '"tree/leak.txt"' "$R/$l/run.json" && grep -q 'tree/leak.txt' "$work/$l.out"; then pass "$n"; else fail "$n" "exit $lrc; $(cat "$R/$l/run.json" 2>&1)"; fi
 fi
 
+# a stand-in client, in a root of its own: by its folder's code, it either
+# reports a usage limit or prints a line that is no object and a turn, and
+# closes its input before the turn ends, so the desk's reply finds no reader
+if wanted_any "$c_limit" "$c_gone"; then
+  printf '%s\n' '#!/usr/bin/python3' 'import json, os, sys, time' 'sys.stdin.readline()' \
+    'out = lambda e: print(json.dumps(e), flush=True)' \
+    'out({"type": "system", "subtype": "init", "mcp_servers": []})' \
+    'if "/lm" in os.getcwd():' \
+    '    out({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 1764600000, "utilization": 1.0}})' \
+    '    time.sleep(30)' \
+    'print("[1, 2]", flush=True)' \
+    'out({"type": "assistant", "message": {"content": [{"type": "text", "text": "Bye."}]}})' \
+    'os.close(0)' \
+    'out({"type": "result", "result": "Bye."})' 'time.sleep(1)' >"$work/client.py"
+  chmod 755 "$work/client.py"
+  python3 "$tools/runner.py" setup --root "$B2" --client "$work/client.py" >/dev/null
+fi
+n=$c_limit
+if wanted "$n"; then
+  python3 "$tools/runner.py" run --root "$B2" --kit "$kit" --task sample-1 --arm P --code "lm$$" --token-var BENCH_TOKEN \
+    --upstream "http://127.0.0.1:1" --allow-http-upstream --max-seconds 60 >"$work/lm.out" 2>&1
+  lmrc=$?
+  if [ "$lmrc" = 75 ] && grep -q '"resets_at": 1764600000' "$B2/results/lm$$/run.json" && grep -q '"usage limit"' "$B2/results/lm$$/run.json" &&
+    ! grep -q utilization "$B2/results/lm$$/stream.jsonl"; then
+    pass "$n"
+  else
+    fail "$n" "exit $lmrc; $(cat "$B2/results/lm$$/run.json" "$work/lm.out" 2>&1)"
+  fi
+fi
+n=$c_gone
+if wanted "$n"; then
+  python3 "$tools/runner.py" run --root "$B2" --kit "$kit" --task sample-1 --arm P --code "gn$$" --token-var BENCH_TOKEN \
+    --upstream "http://127.0.0.1:1" --allow-http-upstream --max-seconds 60 >"$work/gn.out" 2>&1
+  gnrc=$?
+  if [ "$gnrc" = 0 ] && grep -q '"no request"' "$B2/results/gn$$/run.json" && ! grep -q Traceback "$work/gn.out"; then pass "$n"; else fail "$n" "exit $gnrc; $(cat "$B2/results/gn$$/run.json" "$work/gn.out" 2>&1)"; fi
+fi
+
+n=$c_kitsetup
+if wanted "$n"; then
+  tar -C "$kit" -cf "$work/kit.tar" .
+  BENCH_PASS=test-words openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 -salt -in "$work/kit.tar" -out "$work/kit.enc" -pass env:BENCH_PASS
+  BENCH_PASS=test-words python3 "$tools/runner.py" setup --root "$B4" --kit-archive "$work/kit.enc" --passphrase-var BENCH_PASS >"$work/ks.out" 2>&1
+  ksrc=$?
+  rm -rf "$B4/kit"
+  BENCH_PASS=other-words python3 "$tools/runner.py" setup --root "$B4" --kit-archive "$work/kit.enc" --passphrase-var BENCH_PASS >"$work/ks2.out" 2>&1
+  ks2rc=$?
+  if [ "$ksrc" = 0 ] && [ "$ks2rc" = 1 ] && grep -q 'does not decrypt' "$work/ks2.out"; then
+    BENCH_PASS=test-words python3 "$tools/runner.py" setup --root "$B4" --kit-archive "$work/kit.enc" --passphrase-var BENCH_PASS >/dev/null 2>&1
+    if diff -r "$kit" "$B4/kit" >/dev/null; then pass "$n"; else fail "$n" "$(diff -r "$kit" "$B4/kit" | head -n 5)"; fi
+  else
+    fail "$n" "exits $ksrc, $ks2rc; $(cat "$work/ks.out" "$work/ks2.out")"
+  fi
+fi
+
 n=$c_fw
 if wanted "$n"; then
-  python3 -c 'import socket, os, sys, time
-s = socket.socket(); s.bind(("127.0.0.1", 0)); s.listen(8)
-open(sys.argv[1], "w").write(str(s.getsockname()[1]))
-time.sleep(60)' "$work/other.port" &
-  other=$!
-  i=0
-  while [ ! -s "$work/other.port" ] && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
-  out=$(python3 "$tools/runner.py" selfcheck --other-port "$(cat "$work/other.port")" 2>&1)
-  kill "$other" 2>/dev/null
-  expect "$n" '{"api_host": "refused", "other_port": "refused", "own_port": "open", "root_other_port": "open"}' "$out"
+  out=$(python3 "$tools/runner.py" selfcheck --other-port "$lport" 2>&1)
+  # shellcheck disable=SC2016 # perl code, expanded by perl
+  fw='my $r = JSON::PP->new->decode($ENV{OUT}); exit($r->{own_port} eq "open" && $r->{other_port} eq "refused" && $r->{api_host} eq "refused"
+    && $r->{root_other_port} eq "open" && $r->{relay_route} eq $r->{root_route} ? 0 : 1)'
+  if OUT=$out perl -MJSON::PP -e "$fw" 2>/dev/null; then pass "$n"; else fail "$n" "$out"; fi
 fi
 
 cleanup_all

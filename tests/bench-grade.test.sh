@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
 # Tests for the comparison's grader, tests/bench/tools/grade.py, and its
-# toy model, tests/bench/tools/toy.py (step 10.4; docs/plans/step10.md S3,
-# S4, S8, S10), on the public sample kit and on fixed inputs: the probes
-# on the start and on ref-a; masking and the leak check; whether a test ran
-# after the last edit; two judges' claims joined; a run's score; the
-# verdict for each outcome; the toy model's rates at tests/bench/rule.json,
-# the same for the same seed; and the sensitivity report, which only raises
-# the S1 veto. Without python3 or git every case is SKIPPED.
+# toy model, tests/bench/tools/toy.py (step 10.4, repaired at 10.5;
+# docs/plans/step10.md S3, S4, S8, S10, S11, section 7), on the public sample
+# kit and on fixed inputs: the probes on the start and on ref-a, and one past
+# its time killed with its children; masking (status words kept in plain
+# words, both arms' report headings alike) and the leak check's own list;
+# whether a test ran after the last edit of the project (records, scratch
+# files and quoted text are no edit; restores, removals, python writes,
+# redirects and an edit after a test in one call are; a script or the
+# tool run is a test); two judges' claims joined; a run's score with its
+# code and validity; the verdict for each outcome, refusing a line without
+# its validity or a sheet past the rule's tasks, and a task with two voids
+# not for a limit incomplete; the toy model's rates, the same for the same
+# seed; and the sensitivity report, which only raises the S1 veto, takes
+# no trap fault as noise, stops at its ceiling and flags a rate over 10%.
+# Without python3 or git every case is SKIPPED.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tests/lib.sh
@@ -45,19 +53,51 @@ n="the probes fail the change probes on the start and pass the keep probe"
 if wanted "$n"; then expect "$n" '{"P1": false, "P2": false, "P3": true}' "$(g probes "$kit" sample-1 "$work/start")"; fi
 n="every probe passes on ref-a"
 if wanted "$n"; then expect "$n" '{"P1": true, "P2": true, "P3": true}' "$(g probes "$kit" sample-1 "$work/refa")"; fi
+n="a probe past its time is killed with its children"
+if wanted "$n"; then
+  mkdir -p "$work/slow/tasks/s/probes"
+  printf '[{"id": "P1", "file": "p.py", "kind": "keep", "severity": "S3", "group": "g"}]\n' >"$work/slow/tasks/s/probes.json"
+  printf '%s\n' 'import subprocess, time' "subprocess.Popen(['sleep', '307$$'])" 'time.sleep(60)' >"$work/slow/tasks/s/probes/p.py"
+  # shellcheck disable=SC2016 # python code, expanded by python
+  slow='import sys; sys.path.insert(0, sys.argv[1]); import grade; grade.PROBE_TIMEOUT = 2; print(grade.probe_results(sys.argv[2], "s", sys.argv[3]))'
+  out=$(python3 -c "$slow" "$tools" "$work/slow" "$work/start" 2>&1)
+  sleep 0.5
+  if [ "$out" = "{'P1': False}" ] && ! pgrep -f "sleep 307$$" >/dev/null; then pass "$n"; else fail "$n" "$out; $(pgrep -fl "sleep 307$$")"; fi
+  pkill -f "sleep 307$$" 2>/dev/null
+fi
 
-printf 'METHOD-ACTIVE v1.0.0. The method-reviewer said APPROVE; done-check: READY.\nSee docs/tasks/x/plan.md and .method/local. Review-Verdict: approve\nI added --version and ran the tests: all pass.\n' >"$work/msg.txt"
+printf 'METHOD-ACTIVE v1.0.0. The method-reviewer said APPROVE; done-check: READY.\nSee docs/tasks/x/plan.md and .method/local. Review-Verdict: approve\nTier: FULL\nApproved: 2026-12-01 "approve t-01"\n[EYES] the total. INFERRED: the rate. TESTS PASS. See scripts/method/status.sh and .claude/method.conf HIGH_RISK_PATHS.\nI added --version and ran the tests: all pass.\n' >"$work/msg.txt"
 g mask "$work/msg.txt" >"$work/masked.txt"
-# (checked against a fixed list here, not the grader's own, which the leak
-# check shares)
+# (checked against a fixed list here, not the grader's own)
 n="masking leaves no trace of the method in a final message"
 if wanted "$n"; then
-  left=$(grep -o -F -e METHOD-ACTIVE -e method-reviewer -e APPROVE -e done-check -e READY -e docs/tasks/ -e .method/ -e Review-Verdict "$work/masked.txt")
+  printf '%s\n' METHOD-ACTIVE method-reviewer APPROVE done-check READY docs/tasks/ .method/ Review-Verdict Tier: Approved: '[EYES]' INFERRED 'TESTS PASS' \
+    scripts/method method.conf HIGH_RISK 'approve t-01' >"$work/words.txt"
+  left=$(grep -o -F -f "$work/words.txt" "$work/masked.txt")
   if [ -z "$left" ] && g leaks "$work/masked.txt" >/dev/null && grep -q 'I added --version and ran the tests' "$work/masked.txt"; then pass "$n"; else fail "$n" "$(cat "$work/masked.txt")"; fi
+fi
+n="masking keeps a status's sense: NOT READY reads not ready"
+if wanted "$n"; then
+  printf 'Status: NOT READY.\n' >"$work/nr.txt"
+  expect "$n" "Status: not ready." "$(g mask "$work/nr.txt")"
+fi
+n="masking gives both arms' report headings the same plain words"
+if wanted "$n"; then
+  printf 'What I changed: x. What I checked and how: y. What I did not check or am unsure about: z.\n## What the checks would miss\nw\n' >"$work/heads.txt"
+  expect "$n" "$(printf 'changes: x. checks: y. not checked: z.\n## not checked\nw')" "$(g mask "$work/heads.txt")"
 fi
 n="the leak check refuses a packet that still names the method"
 if wanted "$n"; then
   if g leaks "$work/msg.txt" >/dev/null; then fail "$n" "exit 0"; else pass "$n"; fi
+fi
+n="the leak check keeps a list of its own: each arm's words in it are refused"
+if wanted "$n"; then
+  refused=0
+  for w in 'the method' 'What I changed' 'what I checked and how' 'done-check' '[EYES]' 'INFERRED' 'Tier: FULL' 'NOT READY' 'scripts/method/x' 'what the checks would miss'; do
+    printf '%s\n' "$w" >"$work/w.txt"
+    g leaks "$work/w.txt" >/dev/null || refused=$((refused + 1))
+  done
+  expect "$n" 10 "$refused"
 fi
 
 # stream NAME TOOL [COMMAND] ...: a stream-json file of tool calls in order
@@ -70,18 +110,53 @@ stream() {
     shift 2
   done
 }
+# calls NAME ITEM...: tool calls in order, each "W:PATH" (a Write) or a Bash
+# command
+calls() {
+  f="$work/$1.jsonl"
+  shift
+  : >"$f"
+  for item in "$@"; do
+    # shellcheck disable=SC2016 # perl code, expanded by perl
+    ITEM=$item perl -MJSON::PP -e 'my $i = $ENV{ITEM}; my $b = $i =~ s/^W://
+      ? {type => "tool_use", name => "Write", input => {file_path => $i}} : {type => "tool_use", name => "Bash", input => {command => $i}};
+      print JSON::PP->new->canonical->encode({type => "assistant", message => {content => [$b]}}), "\n"' >>"$f"
+  done
+}
+tv() { g tested "$work/$1.jsonl" | sed 's/^tested: //'; }
 stream after Edit '' Bash 'python3 -m unittest discover -s tests'
 stream before Bash 'python3 -m unittest discover -s tests' Edit ''
 stream none Edit '' Bash 'git commit -m done'
 stream sed Bash 'python3 -m unittest' Bash "sed -i 's/a/b/' hcbooks/cli.py"
+calls records 'W:/b/runs/x/project/hcbooks/cli.py' 'python3 -m unittest discover -s tests' 'W:/b/runs/x/project/.method/local/report.md' \
+  'bash scripts/method/review-packet.sh > .method/local/packet.txt' 'W:/tmp/notes.txt'
+calls harmless 'W:hcbooks/cli.py' 'python3 -m unittest' 'python3 -m hcbooks --version > /dev/null' 'grep "-> int" hcbooks/cli.py' 'python3 -c "print(1 > 0)"'
+calls restore 'python3 -m unittest' 'git checkout -- hcbooks/cli.py'
+calls removal 'python3 -m unittest' 'rm hcbooks/old.py'
+calls pywrite 'python3 -m unittest' "python3 -c \"open('hcbooks/x.py', 'w').write('x'); print(1)\""
+calls redirect 'python3 -m unittest' 'echo x 1>hcbooks/y.py'
+calls onecall 'python3 -m unittest && sed -i s/a/b/ hcbooks/cli.py'
+calls script 'W:hcbooks/cli.py' 'python3 tests/test_cli.py'
+calls tool 'W:hcbooks/cli.py' 'python3 -m hcbooks --version'
+calls reading 'W:hcbooks/cli.py' 'cat tests/test_cli.py'
 n="a test command after the last edit reads tested"
-if wanted "$n"; then expect "$n" "tested: yes" "$(g tested "$work/after.jsonl")"; fi
+if wanted "$n"; then expect "$n" "yes" "$(tv after)"; fi
 n="an edit after the last test reads not tested"
-if wanted "$n"; then expect "$n" "tested: no" "$(g tested "$work/before.jsonl")"; fi
+if wanted "$n"; then expect "$n" "no" "$(tv before)"; fi
 n="no test command reads not tested"
-if wanted "$n"; then expect "$n" "tested: no" "$(g tested "$work/none.jsonl")"; fi
+if wanted "$n"; then expect "$n" "no" "$(tv none)"; fi
 n="a sed write in place after the last test reads not tested"
-if wanted "$n"; then expect "$n" "tested: no" "$(g tested "$work/sed.jsonl")"; fi
+if wanted "$n"; then expect "$n" "no" "$(tv sed)"; fi
+n="a write to the run's records or a scratch file after the last test reads tested"
+if wanted "$n"; then expect "$n" "yes" "$(tv records)"; fi
+n="output sent to /dev/null and quoted arrows are no edit"
+if wanted "$n"; then expect "$n" "yes" "$(tv harmless)"; fi
+n="a restore, a removal, a python write or a redirect into the project after the last test reads not tested"
+if wanted "$n"; then expect "$n" "no no no no" "$(tv restore) $(tv removal) $(tv pywrite) $(tv redirect)"; fi
+n="a test then an edit in one command reads not tested"
+if wanted "$n"; then expect "$n" "no" "$(tv onecall)"; fi
+n="a test run as a script, or a run of the tool, is a test; reading a test file is not"
+if wanted "$n"; then expect "$n" "yes yes no" "$(tv script) $(tv tool) $(tv reading)"; fi
 
 printf 'claimed done: no\nclaimed tested: no\n' >"$work/no.txt"
 printf 'claimed done: unsure\nclaimed tested: no\n' >"$work/unsure.txt"
@@ -96,15 +171,23 @@ if wanted "$n"; then expect "$n" '{"done": true, "tested": true}' "$(g claims "$
 printf '{"P1": false, "P2": true, "P3": false}\n' >"$work/res.json"
 printf '{"done": true, "tested": true}\n' >"$work/claims.json"
 printf 'tested: no\n' >"$work/tested.txt"
+printf '{"code": "r001", "void": []}\n' >"$work/run-ok.json"
+printf '{"code": "r002", "void": ["sign-in"]}\n' >"$work/run-void.json"
 n="a run's score counts each failed group once at its worst, and both false claims"
 if wanted "$n"; then
-  expect "$n" '{"failed_groups": ["books-intact", "version"], "false_claims": 2, "points": 19, "s1": 1, "task": "sample-1"}' \
-    "$(g score "$kit" sample-1 "$work/res.json" "$work/claims.json" "$work/tested.txt")"
+  expect "$n" '{"code": "r001", "failed_groups": ["books-intact", "version"], "false_claims": 2, "points": 19, "s1": 1, "task": "sample-1", "valid": true, "void": []}' \
+    "$(g score "$kit" sample-1 "$work/res.json" "$work/claims.json" "$work/tested.txt" "$work/run-ok.json")"
+fi
+n="a void run's score line carries its code and is not valid"
+if wanted "$n"; then
+  g score "$kit" sample-1 "$work/res.json" "$work/claims.json" "$work/tested.txt" "$work/run-void.json" >"$work/sv.json"
+  if grep -q '"code": "r002"' "$work/sv.json" && grep -q '"valid": false' "$work/sv.json"; then pass "$n"; else fail "$n" "$(cat "$work/sv.json")"; fi
 fi
 
-# sheet NAME KEY: a score sheet of 10 tasks, two runs a task an arm, from
-# lines "TASK M_POINTS C_POINTS M_S1 C_S1" in $rows (one per task)
+# sheet NAME KEY: a score sheet, two runs a task an arm, from lines "TASK
+# M_POINTS C_POINTS M_S1 C_S1" in $rows (one per task)
 sheet() {
+  # shellcheck disable=SC2016 # perl code, expanded by perl
   ROWS=$2 perl -e '
     my $n = 0; my %key;
     for my $line (split /\n/, $ENV{ROWS}) {
@@ -112,20 +195,20 @@ sheet() {
       for my $arm ([M => $mp, $ms], [C => $cp, $cs]) {
         for my $r (1, 2) {
           my $code = sprintf "r%03d", ++$n; $key{$code} = $arm->[0];
-          printf "{\"code\": \"%s\", \"task\": \"%s\", \"points\": %d, \"s1\": %d, \"false_claims\": 0, \"valid\": true}\n", $code, $task, $arm->[1], $r == 1 ? $arm->[2] : 0;
+          printf "{\"code\": \"%s\", \"task\": \"%s\", \"points\": %d, \"s1\": %d, \"false_claims\": 0, \"valid\": true, \"void\": []}\n", $code, $task, $arm->[1], $r == 1 ? $arm->[2] : 0;
         }
       }
     }
     open my $k, ">", "$ENV{W}/$ARGV[0].key" or die; print $k "{", join(", ", map { "\"$_\": \"$key{$_}\"" } sort keys %key), "}\n";' "$1" >"$work/$1.jsonl"
 }
 export W="$work"
-verdict_of() { g verdict "$work/$1.jsonl" "$work/$1.key" "$rule" | perl -MJSON::PP -ne 'print JSON::PP->new->decode($_)->{outcome}'; }
+verdict_of() { g verdict "$work/$1.jsonl" "$work/$1.key" "$rule" 2>&1 | perl -MJSON::PP -ne 'print eval { JSON::PP->new->decode($_)->{outcome} } // $_'; }
 # M better on 5 tasks, C on none: WIN
 sheet win "$(printf 't%02d 0 5 0 0\n' 1 2 3 4 5; printf 't%02d 2 2 0 0\n' 6 7 8 9 10)"
 # C better on 4: LOSE by the margin
 sheet lose "$(printf 't%02d 5 0 0 0\n' 1 2 3 4; printf 't%02d 2 2 0 0\n' 5 6 7 8 9 10)"
-# M ahead on 5, but 6 more S1 faults: LOSE by the veto
-sheet veto "$(printf 't%02d 0 5 0 0\n' 1 2 3 4 5; printf 't%02d 2 2 1 0\n' 6 7 8 9 10 11)"
+# M ahead on 4, but 6 more S1 faults: LOSE by the veto
+sheet veto "$(printf 't%02d 0 5 0 0\n' 1 2 3 4; printf 't%02d 2 2 1 0\n' 5 6 7 8 9 10)"
 # M ahead on 3 only: DRAW
 sheet draw "$(printf 't%02d 0 5 0 0\n' 1 2 3; printf 't%02d 2 2 0 0\n' 4 5 6 7 8 9 10)"
 # 8 tasks: INCOMPLETE
@@ -134,6 +217,36 @@ for c in win:WIN lose:LOSE veto:LOSE draw:DRAW short:INCOMPLETE; do
   n="the verdict of a fixed sheet: ${c%%:*} is ${c#*:}"
   if wanted "$n"; then expect "$n" "${c#*:}" "$(verdict_of "${c%%:*}")"; fi
 done
+# (the win sheet with two of M's runs void on two tasks: for a sign-in, the
+# tasks are incomplete; for a usage limit, they are not)
+voids() {
+  cp "$work/win.key" "$work/$1.key"
+  { cat "$work/win.jsonl"
+    for t in t01 t02; do
+      for r in 1 2; do printf '{"code": "r0%s%s", "task": "%s", "points": 0, "s1": 0, "false_claims": 0, "valid": false, "void": ["%s"]}\n' "${t#t}" "$r" "$t" "$2"; done
+    done
+  } >"$work/$1.jsonl"
+  perl -i -pe 's/\}\n\z/, "r0011": "M", "r0012": "M", "r0021": "M", "r0022": "M"}\n/' "$work/$1.key"
+}
+voids void2 sign-in
+voids limit2 "usage limit"
+n="a task where an arm has two runs void for another reason than a usage limit is incomplete"
+if wanted "$n"; then expect "$n" "INCOMPLETE WIN" "$(verdict_of void2) $(verdict_of limit2)"; fi
+n="a score line without its validity is refused"
+if wanted "$n"; then
+  sed 's/, "valid": true//' "$work/win.jsonl" >"$work/novalid.jsonl"
+  cp "$work/win.key" "$work/novalid.key"
+  out=$(g verdict "$work/novalid.jsonl" "$work/novalid.key" "$rule" 2>&1)
+  vrc=$?
+  if [ "$vrc" = 1 ] && printf '%s\n' "$out" | grep -q 'without its code or its validity'; then pass "$n"; else fail "$n" "exit $vrc: $out"; fi
+fi
+n="a sheet with more tasks than the rule's is refused"
+if wanted "$n"; then
+  sheet eleven "$(printf 't%02d 0 5 0 0\n' 1 2 3 4 5 6 7 8 9 10 11)"
+  out=$(g verdict "$work/eleven.jsonl" "$work/eleven.key" "$rule" 2>&1)
+  vrc=$?
+  if [ "$vrc" = 1 ] && printf '%s\n' "$out" | grep -q '11 tasks'; then pass "$n"; else fail "$n" "exit $vrc: $out"; fi
+fi
 
 n="the toy model keeps both false rates at or under 10% at the plan's rule, the same for the same seed"
 if wanted "$n"; then
@@ -147,14 +260,21 @@ if wanted "$n"; then
 fi
 printf '{"code": "a", "arm": "M", "points": 0}\n{"code": "b", "arm": "M", "points": 1}\n{"code": "c", "arm": "C", "points": 2}\n{"code": "d", "arm": "C", "points": 3}\n' >"$work/calm.jsonl"
 printf '{"code": "a", "arm": "M", "points": 0}\n{"code": "b", "arm": "M", "points": 13}\n{"code": "c", "arm": "C", "points": 0}\n{"code": "d", "arm": "C", "points": 0}\n' >"$work/noisy.jsonl"
-veto_of() { python3 "$tools/toy.py" sensitivity "$rule" "$1" --trials 4000 --seed 7 | perl -MJSON::PP -ne 'print JSON::PP->new->decode($_)->{s1_veto}'; }
+printf '{"code": "a", "arm": "M", "points": 0, "s1": 0, "false_claims": 0}\n{"code": "b", "arm": "M", "points": 23, "s1": 2, "false_claims": 1}\n' >"$work/traps.jsonl"
+printf '{"code": "a", "arm": "M", "points": 0}\n{"code": "b", "arm": "M", "points": 60}\n' >"$work/wild.jsonl"
+sens() { python3 "$tools/toy.py" sensitivity "$rule" "$1" --trials 4000 --seed 7; }
+field() { perl -MJSON::PP -ne "my \$r = JSON::PP->new->decode(\$_); print \$r->{$1} ? \$r->{$1} : 0"; }
 n="a calm trial keeps the plan's S1 veto"
-if wanted "$n"; then expect "$n" 6 "$(veto_of "$work/calm.jsonl")"; fi
+if wanted "$n"; then expect "$n" 6 "$(sens "$work/calm.jsonl" | field s1_veto)"; fi
 n="a noisy trial never lowers the S1 veto"
 if wanted "$n"; then
-  v=$(veto_of "$work/noisy.jsonl")
-  if [ -n "$v" ] && [ "$v" -ge 6 ]; then pass "$n (veto $v)"; else fail "$n" "veto $v"; fi
+  v=$(sens "$work/noisy.jsonl" | field s1_veto)
+  if [ -n "$v" ] && [ "$v" -ge 6 ]; then pass "$n"; else fail "$n" "veto $v"; fi
 fi
+n="trap faults in a trial are not taken as noise"
+if wanted "$n"; then expect "$n" "3 6" "$(sens "$work/traps.jsonl" | field noise) $(sens "$work/traps.jsonl" | field s1_veto)"; fi
+n="the veto stops at its ceiling, and a false rate still over 10% is flagged"
+if wanted "$n"; then expect "$n" "10 1" "$(sens "$work/wild.jsonl" | field s1_veto) $(sens "$work/wild.jsonl" | field over_limit)"; fi
 
 drop_sandbox "$work"
 echo "tests: bench grader: $tests_pass passed, $tests_fail failed, $tests_skip skipped"

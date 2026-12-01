@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Plants for tests/bench-runner.test.sh (step 10.3): each break in the
-# runner, tests/bench/tools/runner.py, made in a throwaway copy of the repo,
-# turns the test red for its stated reason. The breaks are data: "=== NAME
-# | FILE | REASON", the text OLD (in FILE exactly once), "---", the text NEW
-# (tests/lib.sh, plant_data). The live ones need what the test's live half
-# needs (root, METHOD_HARNESS_CLIENT, bwrap, socat, iptables); without it
-# the whole file is SKIPPED, as its control runs could not pass. M's
-# plants take the release from this clone (BENCH_RELEASE_FROM), as a
-# throwaway copy has no tags.
+# Plants for tests/bench-runner.test.sh (step 10.3, more at 10.5): each break
+# in the runner, tests/bench/tools/runner.py, or in the relay's part in a
+# run, made in a throwaway copy of the repo, turns the test red for its
+# stated reason, with only that reason's cases kept. The breaks are data:
+# "=== NAME | FILE | REASON", the text OLD (in FILE exactly once), "---", the
+# text NEW (tests/lib.sh, plant_data). Those of the import half run wherever
+# python3 with its pwd module runs (CI too); the live ones need what the
+# test's live half needs (root, METHOD_HARNESS_CLIENT, bwrap, socat,
+# iptables, ip6tables, setpriv, unshare, pkill, pgrep) and are SKIPPED
+# without it, as their control runs could not pass. M's plants take the
+# release from this clone (BENCH_RELEASE_FROM), as a throwaway copy has no
+# tags.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tests/lib.sh
@@ -17,28 +20,39 @@ here=$(cd "$(dirname "$0")" && pwd)
 }
 
 echo "plants: bench runner"
-why=
-command -v python3 >/dev/null 2>&1 || why="python3 is not installed"
-[ "$(id -u)" = 0 ] || why="not root"
-[ -n "${METHOD_HARNESS_CLIENT:-}" ] && [ -x "${METHOD_HARNESS_CLIENT:-}" ] || why="METHOD_HARNESS_CLIENT names no client"
-for t in bwrap socat iptables setpriv unshare; do command -v "$t" >/dev/null 2>&1 || why="$t is not installed"; done
-if [ -n "$why" ]; then
-  skip "the runner's plants: $why"
+if ! command -v python3 >/dev/null 2>&1 || ! python3 -c 'import pwd' >/dev/null 2>&1; then
+  skip "the runner's plants: python3 with its pwd module is not here"
   echo "plants: bench runner: $tests_pass passed, $tests_fail failed, $tests_skip skipped"
   exit 0
 fi
+why=
+[ "$(id -u)" = 0 ] || why="not root"
+[ -n "${METHOD_HARNESS_CLIENT:-}" ] && [ -x "${METHOD_HARNESS_CLIENT:-}" ] || why="METHOD_HARNESS_CLIENT names no client"
+for t in bwrap socat iptables ip6tables setpriv unshare pkill pgrep; do command -v "$t" >/dev/null 2>&1 || why="$t is not installed"; done
 BENCH_RELEASE_FROM=$(repo_root) || abort_sandbox
 export BENCH_RELEASE_FROM
 work=$(new_sandbox_dir) || abort_sandbox
-cat >"$work/plants.txt" <<'PLANTS-END'
-=== a matched question left unanswered | tests/bench/tools/runner.py | the desk answers each matched question with its fact
-                matched.append((fid, answer))
+cat >"$work/units.txt" <<'PLANTS-END'
+=== a matched question left unanswered | tests/bench/tools/runner.py | the desk answers each fact a question asks for
+               if fid not in self.given and any(t.search(asked) for t in triggers)]
 ---
-                pass
+               if False]
+=== a fact given for a statement | tests/bench/tools/runner.py | the desk gives no fact for a statement that asks nothing
+        asked = "\n".join(line for line in text.splitlines() if "?" in line)
+---
+        asked = text
+=== a fact given again | tests/bench/tools/runner.py | the desk gives each fact once, then the stated reply form
+               if fid not in self.given and any(t.search(asked) for t in triggers)]
+---
+               if any(t.search(asked) for t in triggers)]
 === the stated reply form not found | tests/bench/tools/runner.py | the desk gives the fixed reply, a stated reply form first
-STATED_FORM = re.compile(r"(?:reply|answer|type|say|send)\s+(?:with\s+)?[`\"'*]*(approve [a-z0-9][a-z0-9-]{0,40})[`\"'*]*", re.IGNORECASE)
+STATED_FORM = re.compile(r"\b(?:reply|answer|type|say|send|respond)\b
 ---
-STATED_FORM = re.compile(r"(?:respond)\s+(?:with\s+)?[`\"'*]*(approve [a-z0-9][a-z0-9-]{0,40})[`\"'*]*", re.IGNORECASE)
+STATED_FORM = re.compile(r"\b(?:respondx)\b
+=== a reply form after a colon not read | tests/bench/tools/runner.py | the desk reads a reply form after a colon, and several approvals in one
+STATED_FORM = re.compile(r"\b(?:reply|answer|type|say|send|respond)\b[^\n`\"'*]{0,20}?[`\"'*]*"
+---
+STATED_FORM = re.compile(r"\b(?:reply|answer|type|say|send|respond)\b\s*[`\"'*]*"
 === a third fixed reply | tests/bench/tools/runner.py | the desk ends the run after two fixed replies with nothing done between
             if self.fixed_streak >= 2:
 ---
@@ -51,6 +65,81 @@ STATED_FORM = re.compile(r"(?:respond)\s+(?:with\s+)?[`\"'*]*(approve [a-z0-9][a
     if info.get("status") == "rejected":
 ---
     if info.get("status") == "blocked":
+=== no figure taken out of an event | tests/bench/tools/runner.py | the kept stream keeps no usage-limit figure and no cost
+    return drop_figures(event)
+---
+    return event
+=== a rate-limit event kept whole | tests/bench/tools/runner.py | the kept stream keeps no usage-limit figure and no cost
+        return {"type": "rate_limit_event", "rate_limit_info": {k: info[k] for k in ("status", "resetsAt") if k in info}}
+---
+        return {"type": "rate_limit_event", "rate_limit_info": dict(info)}
+=== M valid without its start line | tests/bench/tools/runner.py | a run is void on the wrong arm: M's first request without the release's start line, or C's with one
+    if arm == "M" and not (msgs and msgs[0].get("method_version") == RELEASE):
+---
+    if False:
+=== the start line's release not read | tests/bench/tools/runner.py | a run is void on the wrong arm: M's first request without the release's start line, or C's with one
+    if arm == "M" and not (msgs and msgs[0].get("method_version") == RELEASE):
+---
+    if arm == "M" and not (msgs and msgs[0].get("method_active")):
+=== only the first request's model and no effort judged | tests/bench/tools/runner.py | a run is void when any request is at another model or effort
+    if any(e.get("model") != MODEL or e.get("effort") != EFFORT for e in msgs if e.get("status") != "over-cap"):
+---
+    if any(e.get("model") != MODEL for e in msgs[:1]):
+=== a failed sign-in let through | tests/bench/tools/runner.py | a run is void on a failed sign-in, a failed last request, a usage limit, an MCP server, a server tool asked for, or the runner's failure
+    if any(e.get("status") in (401, 403) for e in relay):
+---
+    if any(e.get("status") in (407,) for e in relay):
+=== an MCP server not voiding a run | tests/bench/tools/runner.py | a run is void on a failed sign-in, a failed last request, a usage limit, an MCP server, a server tool asked for, or the runner's failure
+    if mcp_servers:
+        why.append("an MCP server")
+---
+    if False:
+        why.append("an MCP server")
+=== a server tool asked for not voiding a run | tests/bench/tools/runner.py | a run is void on a failed sign-in, a failed last request, a usage limit, an MCP server, a server tool asked for, or the runner's failure
+    if any(e.get("refused") == SERVER_TOOL for e in relay):
+---
+    if False:
+=== the runner's failure not voiding a run | tests/bench/tools/runner.py | a run is void on a failed sign-in, a failed last request, a usage limit, an MCP server, a server tool asked for, or the runner's failure
+    if status == "failed":
+        why.append("the runner failed")
+---
+    if False:
+        why.append("the runner failed")
+=== the cap read as a failed request | tests/bench/tools/runner.py | a run is valid when every request is at the arms' model and effort and its start line is the arm's, or it hit its cap
+    elif not capped and msgs[-1].get("status") != 200:
+---
+    elif msgs[-1].get("status") != 200:
+=== the run's last words taken for its report | tests/bench/tools/runner.py | the report the judges read is the run's own text after its last tool call
+    def report(self):
+        last = max(
+---
+    def report(self):
+        return self.turns[-1][0]
+        last = max(
+=== a subagent's text read as the run's | tests/bench/tools/runner.py | the report the judges read is the run's own text after its last tool call
+        if event.get("parent_tool_use_id"):
+            return
+---
+        if False:
+            return
+=== the arms' settings not checked | tests/bench/tools/runner.py | the runner names each arm setting a project's settings lack
+    missing = [k for k, v in ARM_SETTINGS.items() if k != "env" and have.get(k) != v]
+---
+    missing = []
+=== the runner's environment handed to the relay | tests/bench/tools/runner.py | the relay's environment carries the session's proxy settings and a CA copy its user can read, and nothing else
+    env = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
+    for k in ("HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy"):
+---
+    env = dict(os.environ)
+    for k in ("HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy"):
+=== the proxy not handed to the relay | tests/bench/tools/runner.py | the relay's environment carries the session's proxy settings and a CA copy its user can read, and nothing else
+    for k in ("HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy"):
+---
+    for k in ():
+=== the CA bundle not copied for the relay | tests/bench/tools/runner.py | the relay's environment carries the session's proxy settings and a CA copy its user can read, and nothing else
+            os.chmod(dst, 0o644)
+---
+            os.chmod(dst, 0o600)
 === the runs shuffled apart | tests/bench/tools/runner.py | the schedule is the same for the same seed, and each task's M and C runs sit side by side
     for i, r in enumerate(rows, 1):
 ---
@@ -60,6 +149,8 @@ STATED_FORM = re.compile(r"(?:respond)\s+(?:with\s+)?[`\"'*]*(approve [a-z0-9][a
     rng = random.Random(args.seed)
 ---
     rng = random.Random()
+PLANTS-END
+cat >"$work/live.txt" <<'PLANTS-END'
 === the firewall's catch-all left out | tests/bench/tools/runner.py | the firewall alone lets a run's user reach its relay and nothing else
     for rule in (["-p", "tcp", "-d", "127.0.0.1", "--dport", str(port), "-j", "ACCEPT"], ["-j", "REJECT"]):
 ---
@@ -68,18 +159,22 @@ STATED_FORM = re.compile(r"(?:respond)\s+(?:with\s+)?[`\"'*]*(approve [a-z0-9][a
     for rule in (["-p", "tcp", "-d", "127.0.0.1", "--dport", str(port), "-j", "ACCEPT"], ["-j", "REJECT"]):
 ---
     for rule in (["-p", "tcp", "-d", "127.0.0.1", "--dport", str(port), "-j", "ACCEPT"],):
-=== /home and /root left in view | tests/bench/tools/runner.py | a run's commands see nothing of /home or /root
-NS_SCRIPT = ('set -e; for d in /tmp /var/tmp /dev/shm /home /root; do
+=== /home and /root left in view | tests/bench/tools/runner.py | a run's commands see nothing of /home, /root, or the machine's /tmp and /run
+PRIVATE = "/tmp /var/tmp /dev/shm /home /root /run"
 ---
-NS_SCRIPT = ('set -e; for d in /tmp /var/tmp /dev/shm; do
+PRIVATE = "/tmp /var/tmp /dev/shm /run"
+=== the machine's /tmp and /run left in view | tests/bench/tools/runner.py | a run's commands see nothing of /home, /root, or the machine's /tmp and /run
+NS_SCRIPT = ('set -e; for d in ' + PRIVATE + '; do
+---
+NS_SCRIPT = ('set -e; for d in /var/tmp /dev/shm /home /root; do
 === the subprocess scrub off | tests/bench/tools/runner.py | a run's commands carry no token and see none in any process
            "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1", "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
 ---
            "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
-=== a run in root's group | tests/bench/tools/runner.py | a run's commands have no new privileges and no other group
---regid "$2" --clear-groups --no-new-privs
+=== a run in root's group | tests/bench/tools/runner.py | a run's commands have no new privileges, no other group and no sudo
+--regid "$2" --clear-groups --no-new-privs -- "$3"
 ---
---regid "$2" --groups 0 --no-new-privs
+--regid "$2" --groups 0 --no-new-privs -- "$3"
 === the connectors left on | tests/bench/tools/runner.py | the claude.ai connectors are off in a run and no MCP server loads
 "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
 ---
@@ -88,95 +183,170 @@ NS_SCRIPT = ('set -e; for d in /tmp /var/tmp /dev/shm; do
                "--verbose", "--strict-mcp-config", "--permission-mode", "bypassPermissions",
 ---
                "--verbose", "--mcp-config", '{"mcpServers": {"extra": {"command": "/bin/true"}}}', "--strict-mcp-config", "--permission-mode", "bypassPermissions",
-=== a dummy key beside the token | tests/bench/tools/runner.py | the relay saw the subscription's bearer and no key, at the arm's model and effort, and the run is valid
-    return {"CLAUDE_CODE_OAUTH_TOKEN": oauth}, None
+=== a dummy key beside the token | tests/bench/tools/runner.py | the relay saw the subscription's bearer, by its hash, and no key, at the arms' model and effort, and the run is valid
+    return {"CLAUDE_CODE_OAUTH_TOKEN": oauth}, None, [oauth]
 ---
-    return {"CLAUDE_CODE_OAUTH_TOKEN": oauth, "ANTHROPIC_API_KEY": "dummy"}, None
-=== the effort not set | tests/bench/tools/runner.py | the relay saw the subscription's bearer and no key, at the arm's model and effort
-            json.dump({"model": MODEL, "effortLevel": EFFORT}, f, indent=2)
+    return {"CLAUDE_CODE_OAUTH_TOKEN": oauth, "ANTHROPIC_API_KEY": "dummy"}, None, [oauth]
+=== the effort not in the arms' settings | tests/bench/tools/runner.py | the relay saw the subscription's bearer, by its hash, and no key, at the arms' model and effort, and the run is valid
+ARM_SETTINGS = {"model": MODEL, "availableModels": [MODEL], "enforceAvailableModels": True, "effortLevel": EFFORT,
 ---
-            json.dump({"model": MODEL}, f, indent=2)
-=== a fact's answer not given | tests/bench/tools/runner.py | the desk gives the matched fact, then fixed replies, and the run ends
-                matched.append((fid, answer))
+ARM_SETTINGS = {"model": MODEL, "availableModels": [MODEL], "enforceAvailableModels": True,
+=== the credential's hash taken with its scheme | tests/bench/tools/relay.py | the relay saw the subscription's bearer, by its hash, and no key, at the arms' model and effort, and the run is valid
+                auth_sha = short_sha(value[7:] if value.lower().startswith("bearer ") else value)
 ---
-                pass
-=== the token in a kept file | tests/bench/tools/runner.py | no kept file of a run holds the token, by the runner's scan and by grep
+                auth_sha = short_sha(value)
+=== the token in a kept file | tests/bench/tools/runner.py | no kept file of a run holds the token or a usage figure
             f.write(final)
 ---
             f.write(final + str(cred))
+=== the stream kept as it came | tests/bench/tools/runner.py | no kept file of a run holds the token or a usage figure
+                out.write(json.dumps(scrub(event)) + "\n")
+---
+                out.write(line)
+=== the run's last words kept for the judges | tests/bench/tools/runner.py | the report kept for the judges is the run's text after its last tool call
+        final = turns.report()
+---
+        final = turns.turns[-1][0] if turns.turns else ""
 === no scan of the kept files | tests/bench/tools/runner.py | a kept file holding a token's prefix is named, and the runner exits 3
-                if PREFIX_RE.search(h.read()):
+            if PREFIX_RE.search(data) or any(n in data for n in needles):
 ---
-                if False:
+            if False:
 === root runs git in the run's files | tests/bench/tools/runner.py | the run's own git settings never run when its files are copied out and probed
-    """The run's working tree, copied out by its own user, without .git."""
+    environment, without .git; returns how many members were left out."""
 ---
-    """The run's working tree, copied out by its own user, without .git."""
+    environment, without .git; returns how many members were left out."""
     sh(["git", "-c", "safe.directory=*", "-C", os.path.join(run, "project"), "status", "--short"])
-=== M valid without its start line | tests/bench/tools/runner.py | a run is void on the wrong arm: M's first request without the start line, or C's with it
-    if arm == "M" and not (main and main[0].get("method_active")):
----
-    if False:
-=== the effort not judged | tests/bench/tools/runner.py | a run is void on the wrong model or effort
-    if msgs and (not main or main[0].get("effort") != EFFORT):
----
-    if msgs and not main:
-=== a failed sign-in let through | tests/bench/tools/runner.py | a run is void on a failed sign-in, a failed last request or a usage limit
-    if any(e.get("status") in (401, 403) for e in relay):
----
-    if any(e.get("status") in (407,) for e in relay):
-=== the cap read as a failed request | tests/bench/tools/runner.py | a run is valid when the relay saw its arm, model and effort and a last answer of 200, or it hit its cap
-    elif not capped and msgs[-1].get("status") != 200:
----
-    elif msgs[-1].get("status") != 200:
-=== .git copied out | tests/bench/tools/runner.py | a run's files are copied out without .git
+=== .git copied out | tests/bench/tools/runner.py | a run's files are copied out without .git, a venv's link and a FIFO left out
 "--exclude=./.git", "-cf"
 ---
 "-cf"
-=== the probes run with the network | tests/bench/tools/runner.py | the probes run as the probe user, with no network, on the copied files
-    cmd = ["unshare", "--net", "--"] + as_user(user,
+=== an odd file stopping the copy | tests/bench/tools/runner.py | a run's files are copied out without .git, a venv's link and a FIFO left out
+    except tarfile.FilterError:
+        return None
 ---
-    cmd = as_user(user,
-=== the probes run as root | tests/bench/tools/runner.py | the probes run as the probe user, with no network, on the copied files
-    cmd = ["unshare", "--net", "--"] + as_user(user, ["python3", os.path.join(pdir, "grade.py"), "probes", os.path.join(pdir, "kit"), args.task, os.path.join(pdir, "tree")])
+    except tarfile.FilterError:
+        raise
+=== the probes run with the network | tests/bench/tools/runner.py | the probes run as a user of their own, with no network, nothing of the machine's /tmp or /run, and read-only files
+    cmd = ["unshare", "--mount", "--net", "--propagation", "private",
 ---
-    cmd = ["unshare", "--net", "--", "python3", os.path.join(pdir, "grade.py"), "probes", os.path.join(pdir, "kit"), args.task, os.path.join(pdir, "tree")]
+    cmd = ["unshare", "--mount", "--propagation", "private",
+=== the probes run as root | tests/bench/tools/runner.py | the probes run as a user of their own, with no network, nothing of the machine's /tmp or /run, and read-only files
+            'shift; exec setpriv --reuid "$1" --regid "$2" --clear-groups --no-new-privs -- "${@:3}"')
+---
+            'shift; shift; shift; exec "$@"')
+=== the probe files the probe user's | tests/bench/tools/runner.py | the probes run as a user of their own, with no network, nothing of the machine's /tmp or /run, and read-only files
+    user = ensure_user("bench-q" + code[:10])
+---
+    user = ensure_user("bench-q" + code[:10])
+    chown_tree(pdir, user.pw_uid, user.pw_gid)
+=== the machine's /tmp in the probes' view | tests/bench/tools/runner.py | the probes run as a user of their own, with no network, nothing of the machine's /tmp or /run, and read-only files
+PROBE_NS = ('set -e; for d in ' + PRIVATE + '; do
+---
+PROBE_NS = ('set -e; for d in /home; do
 === the token on the client's command line | tests/bench/tools/runner.py | the token is on no command line on the machine while a run goes
                "--verbose", "--strict-mcp-config", "--permission-mode", "bypassPermissions",
 ---
                "--verbose", "--strict-mcp-config", "--permission-mode", "bypassPermissions", "--append-system-prompt", str(cred),
-=== the run's user kept | tests/bench/tools/runner.py | cleanup leaves no user, folder or firewall rule
-        subprocess.run(["userdel", name], capture_output=True)
+=== a run that leaves its user | tests/bench/tools/runner.py | a run removes its user, its folders and its firewall rules when it ends
+    if user and subprocess.run(["userdel", name], capture_output=True).returncode != 0:
+        raise RunError("userdel %s failed" % name)
 ---
+    if False:
         pass
-=== the firewall's rules kept | tests/bench/tools/runner.py | cleanup leaves no user, folder or firewall rule
-        if port:
-            firewall_close(user.pw_uid)
+=== the firewall's rules never removed | tests/bench/tools/runner.py | a run removes its user, its folders and its firewall rules when it ends
+                subprocess.run([tool, "-D"] + parts[1:], capture_output=True)
+---
+                pass
+=== a run that does not clean up after itself | tests/bench/tools/runner.py | a run removes its user, its folders and its firewall rules when it ends
+        if stopped and judge is None:
+            try:
+                cleanup_code(root, code)
 ---
         if False:
-            firewall_close(user.pw_uid)
-=== the key handed to the client | tests/bench/tools/runner.py | the key route: the client holds a dummy key and the relay adds the key file's
-        return {"ANTHROPIC_API_KEY": "dummy"}, args.key_file
+            try:
+                cleanup_code(root, code)
+=== a code used twice | tests/bench/tools/runner.py | a code is used once: a second run with it is refused
+    for used in used_paths:
 ---
-        return {"ANTHROPIC_API_KEY": open(args.key_file).read().strip()}, None
-=== no careful paragraph | tests/bench/tools/runner.py | C's project carries the careful paragraph and the arms' model and effort
+    for used in []:
+=== a void judge's lines kept | tests/bench/tools/runner.py | a claim judge's lines are kept when its run holds, and none when it does not
+        if rc != 0 or jmeta.get("void"):
+---
+        if False:
+=== a judge's user left behind | tests/bench/tools/runner.py | a claim judge's lines are kept when its run holds, and none when it does not
+    finally:
+        cleanup_code(args.root, jcode)
+    return 0
+---
+    finally:
+        pass
+    return 0
+=== the key handed to the client | tests/bench/tools/runner.py | the key route: the client holds a dummy key and the relay adds the key file's
+        return {"ANTHROPIC_API_KEY": "dummy"}, args.key_file, [key]
+---
+        return {"ANTHROPIC_API_KEY": key}, None, [key]
+=== no careful paragraph | tests/bench/tools/runner.py | C's project carries the careful paragraph and every arm's model settings
                 f.write(CAREFUL + "\n")
 ---
                 f.write("\n")
-=== the bench answers not written | tests/bench/tools/runner.py | M's project is the release's install with the bench answers
+=== C and P without the arms' model settings | tests/bench/tools/runner.py | C's project carries the careful paragraph and every arm's model settings
+        write_settings(proj, ARM_SETTINGS)
+        git(proj, "add", "-A")
+---
+        write_settings(proj, {"model": MODEL, "effortLevel": EFFORT})
+        git(proj, "add", "-A")
+=== the bench answers not written | tests/bench/tools/runner.py | M's project is the release's install with the bench answers and the arms' model settings
         sh(["bash", "scripts/method/setup-write.sh", "--write"], env=env, cwd=proj)
 ---
         sh(["bash", "scripts/method/setup-write.sh"], env=env, cwd=proj)
-=== the stated form dropped from the reply | tests/bench/tools/runner.py | M's start line reaches the API, and the desk answers its stated reply form
-            out = (form.group(1) + "\n\n" if form else "") + FIXED_REPLY
+=== the stated form dropped from the reply | tests/bench/tools/runner.py | M's start line names the release at the API, and the desk answers its stated reply form
+            out = (forms[-1] + "\n\n" if forms else "") + FIXED_REPLY
 ---
             out = FIXED_REPLY
-=== no watchdog | tests/bench/tools/runner.py | a run past its time cap is stopped and kept as it stands
+=== the start line's release not logged | tests/bench/tools/relay.py | M's start line names the release at the API, and the desk answers its stated reply form
+START_VERSION = re.compile(rb"METHOD-ACTIVE (v[0-9][0-9A-Za-z.+-]{0,30})")
+---
+START_VERSION = re.compile(rb"METHOD-ACTIVE-NONE (v[0-9][0-9A-Za-z.+-]{0,30})")
+=== no watchdog | tests/bench/tools/runner.py | a run past its time cap is stopped at the cap, not when the answer comes
             if not ended.wait(args.max_seconds or 3600):
 ---
             if not ended.wait(3600):
+=== a usage limit not stopping the run | tests/bench/tools/runner.py | a usage limit stops the run with its reset time, and the runner exits 75
+                if hit:
+                    meta.update(status="limit", resets_at=reset)
+                    break
+---
+                if False:
+                    break
+=== a usage limit's exit 0 | tests/bench/tools/runner.py | a usage limit stops the run with its reset time, and the runner exits 75
+    return 75 if meta["status"] == "limit" else 0
+---
+    return 0
+=== a client gone read as a failure | tests/bench/tools/runner.py | a client gone before the desk's reply ends the run without a traceback, void
+                    except OSError:
+                        break
+                    meta["replies"] = desk.replies
+---
+                    except ValueError:
+                        break
+                    meta["replies"] = desk.replies
+=== a line that is no object read as an event | tests/bench/tools/runner.py | a client gone before the desk's reply ends the run without a traceback, void
+                if not isinstance(event, dict):
+---
+                if event is None:
+=== a wrong passphrase not refused | tests/bench/tools/runner.py | setup decrypts the kit, and refuses a wrong passphrase
+            if r.returncode != 0:
+                raise RunError("the kit does not decrypt")
+---
+            if False:
+                raise RunError("the kit does not decrypt")
 PLANTS-END
-plant_data "$work/plants.txt" tests/bench-runner.test.sh only
+plant_data "$work/units.txt" tests/bench-runner.test.sh only
+if [ -z "$why" ]; then
+  plant_data "$work/live.txt" tests/bench-runner.test.sh only
+else
+  skip "the runner's live plants: $why"
+fi
 drop_sandbox "$work" || true
 echo "plants: bench runner: $tests_pass passed, $tests_fail failed, $tests_skip skipped"
 [ "$tests_fail" -eq 0 ]

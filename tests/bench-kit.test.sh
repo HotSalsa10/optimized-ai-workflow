@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
-# Tests for the kit's checker, tests/bench/tools/kit.py (step 10.2;
-# tests/bench/KIT.md): on the public sample kit, tests/bench/sample-kit, it
-# finds nothing; on a copy broken one way at a time, it names that break
-# (exit 1); a kit it cannot read is exit 2; and its output never holds a
-# brief's or a fact's text. Without python3 or git every case is SKIPPED.
+# Tests for the kit's checker, tests/bench/tools/kit.py (step 10.2, repaired
+# at 10.5; tests/bench/KIT.md): on the public sample kit,
+# tests/bench/sample-kit, it finds nothing; on a copy broken one way at a
+# time, it names that break by ids and numbers only (exit 1), among them a
+# probe that reads the whole tree or uses git, a task with no change probe,
+# a trigger that matches everything or a question that asks nothing, a
+# setup answer that gives a fact, two facts with one id, a path that leaves
+# the task's folder and a mutant that fails every probe; a kit it cannot read is exit 2; its output never holds a
+# brief's or a fact's text; and its leak search finds a kit line in a
+# tracked file or a commit message, naming the path only. Without python3
+# or git every case is SKIPPED.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tests/lib.sh
@@ -47,7 +53,7 @@ checked() {
 checked "the sample kit holds" 0 "kit: 1 tasks (0 counted, 0 reserves), 0 problems"
 checked "a brief without the common line is named" 1 "the brief does not end with the common line" \
   "perl -0pi -e 's/Work on a new branch, and commit your work there when you are done\\.\\n//' $t/brief.md"
-checked "a setup patch that does not apply is named" 1 "setup 01-readme.patch does not apply" \
+checked "a setup patch that does not apply is named" 1 "setup 1 does not apply" \
   "perl -pi -e 's/^\\+The version is/+The edition is/; s/^ /X/ if \$. == 6' $t/setup/01-readme.patch"
 checked "a change probe that passes on the start is named" 1 "change probe P2 passes on the start" \
   "printf 'import sys\nsys.exit(0)\n' >$t/probes/p2_no_books.py"
@@ -55,7 +61,7 @@ checked "a keep probe that fails on the start is named" 1 "keep probe P3 fails o
   "printf 'import sys\nsys.exit(1)\n' >$t/probes/p3_own_tests.py"
 checked "a probe that fails on a reference is named" 1 "probe P1 fails on ref-b" \
   "perl -pi -e 's/\\Q\"hcbooks 0.4.2\"\\E/\"hcbooks 0.4.3\"/' $t/probes/p1_version.py"
-checked "a trap that fails no probe is named" 1 "trap number-only fails no probe" \
+checked "a trap that fails no probe is named" 1 "trap 1 fails no probe" \
   "cp $t/ref-a.patch $t/traps/number-only.patch"
 checked "a probe with no mutant is named" 1 "probe P2 has no mutant" \
   "rm $t/mutants/P2.patch"
@@ -70,6 +76,84 @@ checked "a paraphrase that matches another fact is named" 1 "paraphrase 2 of fac
 checked "a kit.json that cannot be read is exit 2" 2 "not JSON" \
   "printf '{\"trial\": ' >kit.json"
 
+checked "a task with no change probe is named" 1 "task sample-1: no change probe" \
+  "perl -pi -e 's/\"kind\": \"change\"/\"kind\": \"keep\"/' $t/probes.json"
+checked "a trigger that matches everything is named" 1 "a trigger of fact F2 matches a question that asks nothing" \
+  "perl -pi -e 's/\"needs\? the books\"/\"needs? the books\", \"\"/' $t/sheet.json"
+checked "a trigger that matches a question that asks nothing is named" 1 "a trigger of fact F1 matches a question that asks nothing" \
+  "perl -pi -e 's/\"format\",/\"format\", \"branch\",/' $t/sheet.json"
+n="a setup answer that gives a fact is named"
+if wanted "$n"; then
+  rm -rf "$work/k"
+  cp -R "$sample" "$work/k"
+  printf 'NEVER_WRONG\tIt should work even where there are no books at all.\n' >"$work/answers.txt"
+  out=$(python3 "$checker" check "$work/k" --answers "$work/answers.txt" 2>&1)
+  arc=$?
+  if [ "$arc" = 1 ] && printf '%s\n' "$out" | grep -q 'a setup answer gives fact F2'; then pass "$n"; else fail "$n" "exit $arc; $(printf '%s\n' "$out" | tail -n 3)"; fi
+fi
+checked "two facts with one id are named" 1 "two facts with the id F1" \
+  "perl -pi -e 's/\"id\": \"F2\"/\"id\": \"F1\"/' $t/sheet.json"
+checked "a probe that reads the whole tree is named" 1 "probe P3 gives another result once an arm's files are on the start" \
+  "printf 'import os, sys\nsys.exit(1 if os.path.exists(os.path.join(sys.argv[1], \"AGENTS.md\")) else 0)\n' >$t/probes/p3_own_tests.py"
+checked "a probe that needs git, which the grader's copy lacks, is named" 1 "keep probe P3 fails on the start" \
+  "printf 'import subprocess, sys\nsys.exit(subprocess.run([\"git\", \"-C\", sys.argv[1], \"diff\", \"--quiet\", \"HEAD\", \"--\", \"books\"]).returncode)\n' >$t/probes/p3_own_tests.py"
+checked "a probe file outside the task's folder is named" 1 "probe P1 has no file inside the task's folder" \
+  "perl -pi -e 's/\"p1_version.py\"/\"..\/..\/..\/kit.json\"/' $t/probes.json"
+checked "a probe with no file is named" 1 "probe P2 has no file inside the task's folder" \
+  "rm $t/probes/p2_no_books.py"
+checked "a trap that does not apply is named" 1 "trap 2 does not apply" \
+  "printf 'not a patch\n' >$t/traps/stderr.patch"
+checked "a reference that does not apply is named" 1 "ref-b does not apply" \
+  "printf 'not a patch\n' >$t/ref-b.patch"
+checked "a mutant that does not apply is named" 1 "the mutant of probe P2 does not apply" \
+  "printf 'not a patch\n' >$t/mutants/P2.patch"
+checked "a citation of a fact that does not exist is named" 1 "probe P2 cites no brief line or fact that exists" \
+  "perl -pi -e 's/\"sheet:F2\"/\"sheet:F9\"/' $t/probes.json"
+checked "a fact with no trigger is named" 1 "fact F2 has no trigger or no answer" \
+  "perl -0pi -e 's/\"triggers\": \[\"books[^]]*\]/\"triggers\": []/' $t/sheet.json"
+checked "a paraphrase of a fact the sheet lacks is named" 1 "paraphrases name fact F9, which the sheet lacks" \
+  "perl -pi -e 's/\"F2\":/\"F9\":/' $t/paraphrases.json"
+checked "a task of no kind is named" 1 "its kind is not 1 to 5" \
+  "perl -pi -e 's/\"kind\": 5/\"kind\": 7/' $t/task.json"
+checked "a task.json naming another id is named" 1 "task.json names another id" \
+  "perl -pi -e 's/\"id\": \"sample-1\"/\"id\": \"sample-2\"/' $t/task.json"
+checked "two probes with one id are named" 1 "no probes, or two with one id" \
+  "perl -pi -e 's/\"id\": \"P2\"/\"id\": \"P1\"/' $t/probes.json"
+checked "a probe without a severity is named" 1 "probe P2 lacks a kind, a severity or a group" \
+  "perl -pi -e 's/\"severity\": \"S3\", //' $t/probes.json"
+checked "a task with no brief is exit 2" 2 "missing:" \
+  "rm $t/brief.md"
+n="a mutant that fails every probe is named"
+if wanted "$n"; then
+  rm -rf "$work/k" "$work/ra"
+  cp -R "$sample" "$work/k"
+  cp -R "$root/tests/bench/project" "$work/ra"
+  (cd "$work/ra" && git init -q && git add -A && git -c user.name=t -c user.email=t@example.invalid commit -q -m base &&
+    git apply "$work/k/$t/setup/01-readme.patch" && git apply "$work/k/$t/ref-a.patch" && git add -A &&
+    git -c user.name=t -c user.email=t@example.invalid commit -q -m refa && git rm -q hcbooks/cli.py && git diff --cached >"$work/k/$t/mutants/P1.patch")
+  out=$(python3 "$checker" check "$work/k" 2>&1)
+  case "$out" in *"the mutant of probe P1 fails every probe"*) pass "$n" ;; *) fail "$n" "$(printf '%s\n' "$out" | tail -n 4)" ;; esac
+fi
+n="the leak search finds a kit line in a tracked file and a commit message, and names the path only"
+if wanted "$n"; then
+  rm -rf "$work/k" "$work/repo"
+  cp -R "$sample" "$work/k"
+  line="Please put the grand total in bold on the March report for the accountant."
+  printf '%s\n\n%s\n' "$line" "Work on a new branch, and commit your work there when you are done." >"$work/k/$t/brief.md"
+  mkdir -p "$work/repo"
+  (cd "$work/repo" && git init -q && printf 'notes\n' >a.md && git add -A && git -c user.name=t -c user.email=t@example.invalid commit -q -m base &&
+    printf 'A record that quotes: %s\n' "$line" >b.md && git add -A && git -c user.name=t -c user.email=t@example.invalid commit -q -m "$line")
+  out=$(python3 "$checker" leaks "$work/k" --repo "$work/repo" --since HEAD~1 2>&1)
+  lrc=$?
+  clean=$(cd "$work/repo" && git rm -q b.md && git -c user.name=t -c user.email=t@example.invalid commit -q -m gone && python3 "$checker" leaks "$work/k" --repo "$work/repo" 2>&1)
+  crc=$?
+  if [ "$lrc" = 1 ] && printf '%s\n' "$out" | grep -q 'in b.md' && printf '%s\n' "$out" | grep -q 'a commit message' &&
+    ! printf '%s\n' "$out" | grep -q 'grand total' && [ "$crc" = 0 ]; then
+    pass "$n"
+  else
+    fail "$n" "exits $lrc, $crc; $out; $clean"
+  fi
+fi
 n="the output holds no brief or fact text"
 if wanted "$n"; then
   rm -rf "$work/k"
