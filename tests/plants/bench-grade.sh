@@ -87,9 +87,9 @@ cat >"$work/plants.txt" <<'PLANTS-END'
 ---
         toks = seg.split()
 === a removal not counted as an edit | tests/bench/tools/grade.py | a restore, a removal, a python write or a redirect into the project after the last test reads not tested
-    if cmd in ("mv", "rm", "tee", "truncate"):
+    if cmd in ("mv", "rm", "truncate"):
 ---
-    if cmd in ("mv", "tee", "truncate"):
+    if cmd in ("mv", "truncate"):
 === a Bash call read as one command | tests/bench/tools/grade.py | a test then an edit in one command reads not tested
     for seg, body in segments(command):
 ---
