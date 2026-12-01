@@ -1,0 +1,8 @@
+{
+  "opening": {"BK-08": 10, "BWL-02": 12, "CND-07": 30, "CRD-06": 80, "CSH-04": 15, "MUG-01": 30, "PRT-05": 6, "TEA-03": 40},
+  "moves": [
+    {"date": "2026-02-02", "sku": "MUG-01", "qty": 12, "reason": "delivery from the pottery"},
+    {"date": "2026-03-02", "sku": "CND-07", "qty": 10, "reason": "delivery"},
+    {"date": "2026-03-15", "sku": "BWL-02", "qty": -1, "reason": "breakage"}
+  ]
+}

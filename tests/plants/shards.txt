@@ -28,7 +28,8 @@
 # repair and its fresh check's fixes (on b9d2c97), the six plant files they
 # grew were timed whole as a user who is not root, three side by side:
 # protect.sh had grown to 1,007 s, so session-audit.sh went to part 2 and
-# settings.sh to part 4.
+# settings.sh to part 4. Step 10.1 added bench-project.sh, timed whole as a
+# user who is not root (25 s), in part 5.
 0 dev-checks.sh 758
 0 self-install.sh 269
 0 ci-config.sh 40
@@ -57,6 +58,7 @@
 5 budget.sh 56
 5 lint-prompts.sh 77
 5 wrappers.sh 30
+5 bench-project.sh 25
 5 examples.sh 72
 6 session-status.sh 544
 6 syntax-checks.sh 477

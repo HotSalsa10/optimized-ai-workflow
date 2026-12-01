@@ -1,0 +1,8 @@
+# The invented names the bench project may use (step 10.1): the shop and
+# its customers. Every name in project/books must be on this list.
+Harbour Crafts
+Walk-in sale
+Pebblewick Gift Shop
+Saltmarsh Interiors
+Cove Lane B&B
+Kittiwake Holiday Lets

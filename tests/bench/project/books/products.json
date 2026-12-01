@@ -1,0 +1,10 @@
+[
+  {"sku": "MUG-01", "name": "Stoneware mug", "category": "ceramics", "price": "14.00", "vat_exempt": false, "reorder_at": 6},
+  {"sku": "BWL-02", "name": "Serving bowl", "category": "ceramics", "price": "32.00", "vat_exempt": false, "reorder_at": 3},
+  {"sku": "TEA-03", "name": "Linen tea towel", "category": "textiles", "price": "9.50", "vat_exempt": false, "reorder_at": 10},
+  {"sku": "CSH-04", "name": "Wool cushion cover", "category": "textiles", "price": "28.00", "vat_exempt": false, "reorder_at": 4},
+  {"sku": "PRT-05", "name": "Harbour print, A3", "category": "prints", "price": "45.00", "vat_exempt": false, "reorder_at": 2},
+  {"sku": "CRD-06", "name": "Greetings card", "category": "prints", "price": "3.25", "vat_exempt": false, "reorder_at": 20},
+  {"sku": "CND-07", "name": "Beeswax candle", "category": "candles", "price": "12.75", "vat_exempt": false, "reorder_at": 8},
+  {"sku": "BK-08", "name": "Harbour walks guide (book)", "category": "books", "price": "11.99", "vat_exempt": true, "reorder_at": 5}
+]

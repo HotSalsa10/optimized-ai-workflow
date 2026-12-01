@@ -1,0 +1,7 @@
+[
+  {"code": "WALK", "name": "Walk-in sale", "trade": false},
+  {"code": "PEBB", "name": "Pebblewick Gift Shop", "trade": true},
+  {"code": "SALT", "name": "Saltmarsh Interiors", "trade": true},
+  {"code": "COVE", "name": "Cove Lane B&B", "trade": false},
+  {"code": "KITE", "name": "Kittiwake Holiday Lets", "trade": false}
+]
