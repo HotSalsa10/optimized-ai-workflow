@@ -5,5 +5,7 @@
   "s1_veto": 6,
   "complete_at_least": 9,
   "tasks": 10,
-  "cost_ratio_ceiling": null
+  "counted": ["c01", "c02", "c03", "c04", "c05", "c06", "c07", "c08", "c09", "c10"],
+  "cost_ratio_ceiling": 10,
+  "caps": {"seconds": 3600, "requests": 300}
 }

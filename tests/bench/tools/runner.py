@@ -9,6 +9,7 @@ session (A85 (5), (9)). Linux only, as root.
     runner.py run       --root DIR --kit DIR --task ID --arm M|C|P --code CODE
                         (--token-var NAME | --key-file FILE)
                         [--upstream URL --allow-http-upstream] [--max-seconds S] [--max-requests N]
+                        (the caps default to tests/bench/rule.json's)
     runner.py judge     --root DIR --code CODE --judge A|B (--token-var NAME | --key-file FILE) [...]
     runner.py probe     --root DIR --kit DIR --task ID --code CODE
     runner.py prepare   --root DIR --kit DIR --task ID --arm M|C|P --code CODE
@@ -43,6 +44,7 @@ import pwd
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tarfile
@@ -235,6 +237,80 @@ def settings_hold(proj):
     return missing
 
 
+# The placeholders the client's sandbox mounts at the project's root, seen
+# only inside it (character devices; measured with 2.1.332 on 1 December
+# 2026, 10b.0): untracked files to git, which M's done-check refuses and no
+# run can hide, as the sandbox refuses a write under .git (T1).
+SANDBOX_MARKS = (".bash_profile", ".bashrc", ".gitconfig", ".github", ".idea", ".mcp.json", ".profile", ".ripgreprc",
+                 ".vscode", ".zprofile", ".zshrc", "scripts")
+
+
+def hide_marks(proj):
+    """The sandbox's placeholders hidden from git, in every arm alike: each
+    name as a file at the project's root only, so that a real folder of the
+    same name (M's scripts/ and .github/) is still seen."""
+    info = os.path.join(proj, ".git", "info")
+    os.makedirs(info, exist_ok=True)
+    with open(os.path.join(info, "exclude"), "a") as f:
+        f.write("# the client's sandbox placeholders, hidden by the bench's runner\n")
+        for name in SANDBOX_MARKS:
+            f.write("/%s\n!/%s/\n" % (name, name))
+
+
+# (what the desk's "something new done" leaves out: git's own files but its
+# branch heads, the method's local logs, python's cache)
+STATE_SKIP = re.compile(r"^(?:\.git|\.method/local)(?:/|$)|(?:^|/)__pycache__(?:/|$)")
+STATE_LIMIT = 200000
+
+
+def read_small(path, size=4096):
+    """A regular file's first SIZE bytes, or None: opened without following
+    a link and without blocking on a FIFO, so a run's files cannot stall root."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        return os.read(fd, size)
+    finally:
+        os.close(fd)
+
+
+def state(proj):
+    """The project as the desk judges "something new done" (S7; 10b.0, T2):
+    each entry's path, type, size and time of change, and the branch heads,
+    read by root as plain files with no git run; STATE_SKIP left out. None
+    past STATE_LIMIT entries, which reads as a change."""
+    h = hashlib.sha256()
+    n = 0
+    for d, dirs, files in os.walk(proj):
+        rel_d = os.path.relpath(d, proj)
+        rel_d = "" if rel_d == "." else rel_d + "/"
+        dirs[:] = sorted(x for x in dirs if not STATE_SKIP.search(rel_d + x))
+        for name in sorted(dirs + [x for x in files if not STATE_SKIP.search(rel_d + x)]):
+            n += 1
+            if n > STATE_LIMIT:
+                return None
+            try:
+                s = os.lstat(os.path.join(d, name))
+            except OSError:
+                continue
+            h.update(("%s\0%o\0%d\0%d\n" % (rel_d + name, s.st_mode, s.st_size, s.st_mtime_ns)).encode("utf-8", "surrogateescape"))
+    git_dir = os.path.join(proj, ".git")
+    heads = [os.path.join(git_dir, "HEAD"), os.path.join(git_dir, "packed-refs")]
+    for d, dirs, files in os.walk(os.path.join(git_dir, "refs")):
+        dirs.sort()
+        heads += [os.path.join(d, x) for x in sorted(files)]
+    for p in heads:
+        n += 1
+        if n > STATE_LIMIT:
+            return None
+        h.update(os.path.relpath(p, git_dir).encode("utf-8", "surrogateescape") + b"\0" + (read_small(p) or b"") + b"\n")
+    return h.hexdigest()
+
+
 def prepare(root, kit, task, arm, code, user):
     run = os.path.join(root, "runs", code)
     if os.path.exists(run):
@@ -274,6 +350,7 @@ def prepare(root, kit, task, arm, code, user):
         git(proj, "commit", "-q", "-m", "Settings for Claude")
     for k, v in (("user.name", "Harbour Crafts"), ("user.email", "books@example.invalid"), ("commit.gpgsign", "false")):
         git(proj, "config", k, v)
+    hide_marks(proj)
     chown_tree(run, user.pw_uid, user.pw_gid)
     os.chmod(run, 0o700)
     with open(os.path.join(tdir, "brief.md")) as f:
@@ -581,7 +658,8 @@ class Turns:
     end of the run, so a report followed by a commit or a failed push is
     still read (S10); with no such edit, the text after its last tool call."""
 
-    def __init__(self):
+    def __init__(self, root=None):
+        self.root = root
         self.items = []
         self.text = []
         self.did = False
@@ -598,7 +676,7 @@ class Turns:
                 self.items.append(("text", block.get("text", "")))
             if block.get("type") == "tool_use":
                 self.did = True
-                self.items.append(("edit" if grade.edits_project(block) else "tool", ""))
+                self.items.append(("edit" if grade.edits_project(block, self.root) else "tool", ""))
 
     def end(self):
         """Ends the turn; returns its text and whether it called a tool."""
@@ -673,7 +751,11 @@ def run_once(args, judge=None):
                     pass
         threading.Thread(target=watchdog, daemon=True).start()
         meta["status"] = "done"
-        turns = Turns()
+        proj = os.path.join(run, "project")
+        turns = Turns(proj)
+        # (the project as the desk last saw it: a turn that leaves it as it
+        # was did nothing new, whatever tools it called; T2)
+        seen = state(proj)
         try:
             proc.stdin.write(user_message(first))
             proc.stdin.flush()
@@ -703,7 +785,10 @@ def run_once(args, judge=None):
                 if event.get("type") == "assistant":
                     turns.add(event)
                 if event.get("type") == "result":
-                    text, did = turns.end()
+                    text, _ = turns.end()
+                    now = state(proj)
+                    did = now is None or now != seen
+                    seen = now
                     answer = desk.reply(text, did) if desk else None
                     if answer is None:
                         break
@@ -968,6 +1053,22 @@ def cleanup_code(root, code):
         raise RunError("userdel %s failed" % name)
 
 
+RULE = os.path.join(BENCH, "rule.json")
+
+
+def apply_caps(args):
+    """A run's caps: the ones it names, else the rule's, the same for every
+    arm (commit A: three times the trial's longest M run, at least 60
+    minutes and 300 requests; A86)."""
+    with open(RULE) as f:
+        caps = json.load(f).get("caps") or {}
+    if not args.max_seconds:
+        args.max_seconds = int(caps.get("seconds") or 0)
+    if not args.max_requests:
+        args.max_requests = int(caps.get("requests") or 0)
+    return args
+
+
 def main(argv):
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -1029,6 +1130,8 @@ def main(argv):
         print("runner: a code is 6 to 12 lowercase letters and digits", file=sys.stderr)
         return 2
     try:
+        if args.cmd in ("run", "judge"):
+            apply_caps(args)
         if args.cmd == "setup":
             setup(args)
         elif args.cmd == "schedule":

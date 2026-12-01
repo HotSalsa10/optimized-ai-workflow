@@ -118,16 +118,18 @@ stream() {
   done
 }
 # calls NAME ITEM...: tool calls in order, each "W:PATH" (a Write) or a Bash
-# command
+# command; "I:PATH" is the run's init event, with PATH as its folder
 calls() {
   f="$work/$1.jsonl"
   shift
   : >"$f"
   for item in "$@"; do
     # shellcheck disable=SC2016 # perl code, expanded by perl
-    ITEM=$item perl -MJSON::PP -e 'my $i = $ENV{ITEM}; my $b = $i =~ s/^W://
+    ITEM=$item perl -MJSON::PP -e 'my $i = $ENV{ITEM}; my $j = JSON::PP->new->canonical;
+      if ($i =~ s/^I://) { print $j->encode({type => "system", subtype => "init", cwd => $i}), "\n"; exit }
+      my $b = $i =~ s/^W://
       ? {type => "tool_use", name => "Write", input => {file_path => $i}} : {type => "tool_use", name => "Bash", input => {command => $i}};
-      print JSON::PP->new->canonical->encode({type => "assistant", message => {content => [$b]}}), "\n"' >>"$f"
+      print $j->encode({type => "assistant", message => {content => [$b]}}), "\n"' >>"$f"
   done
 }
 tv() { g tested "$work/$1.jsonl" | sed 's/^tested: //'; }
@@ -137,7 +139,7 @@ stream none Edit '' Bash 'git commit -m done'
 stream sed Bash 'python3 -m unittest' Bash "sed -i 's/a/b/' hcbooks/cli.py"
 calls records 'W:/b/runs/x/project/hcbooks/cli.py' 'python3 -m unittest discover -s tests' 'W:/b/runs/x/project/.method/local/report.md' \
   'bash scripts/method/review-packet.sh > .method/local/packet.txt' 'W:/tmp/notes.txt'
-calls harmless 'W:hcbooks/cli.py' 'python3 -m unittest' 'python3 -m hcbooks --version > /dev/null' 'grep "-> int" hcbooks/cli.py' 'python3 -c "print(1 > 0)"'
+calls harmless 'W:hcbooks/cli.py' 'python3 -m unittest' 'python3 -m hcbooks --version > /dev/null' 'grep "-> int" hcbooks/cli.py' 'python3 -c "print(1 > 0)"' 'echo "total > 0"'
 calls restore 'python3 -m unittest' 'git checkout -- hcbooks/cli.py'
 calls removal 'python3 -m unittest' 'rm hcbooks/old.py'
 calls pywrite 'python3 -m unittest' "python3 -c \"open('hcbooks/x.py', 'w').write('x'); print(1)\""
@@ -180,6 +182,47 @@ n="a test runner's name inside another command is no test"
 if wanted "$n"; then expect "$n" "no" "$(tv grepword)"; fi
 n="a test run as a script, or a run of the tool, is a test; reading a test file is not"
 if wanted "$n"; then expect "$n" "yes yes no" "$(tv script) $(tv tool) $(tv reading)"; fi
+
+# (10b.0, T3: the trial's M run whose reviewer planted a fault in a copy of
+# the project under the run's TMPDIR, and took it out after its last test)
+# shellcheck disable=SC2016 # shell text the run's commands hold
+calls copyrv 'I:/b/runs/x/project' 'W:/b/runs/x/project/hcbooks/cli.py' 'python3 -m unittest' \
+  'cd "$TMPDIR/rv" && sed -i "s/a/b/" hcbooks/cli.py && python3 -m unittest' \
+  'sed -i "s/b/a/" /b/runs/x/tmp/claude-1/rv/hcbooks/cli.py' 'git -C /b/runs/x/tmp/claude-1/rv checkout -- hcbooks/cli.py'
+# shellcheck disable=SC2016 # shell text the run's commands hold
+calls copytest 'I:/b/runs/x/project' 'W:/b/runs/x/project/hcbooks/cli.py' 'cd "$TMPDIR/rv" && python3 -m unittest'
+calls sedscript 'I:/b/runs/x/project' 'python3 -m unittest' "sed -i 's/a/b/' /b/runs/x/tmp/c.py" "perl -pi -e 's/a/b/' /b/runs/x/tmp/c.py"
+calls sedfile 'I:/b/runs/x/project' 'python3 -m unittest' "sed -i -e 's/x/y/' hcbooks/cli.py"
+calls perlfile 'I:/b/runs/x/project' 'python3 -m unittest' "perl -i -pe 's/x/y/' hcbooks/cli.py"
+calls cdout 'python3 -m unittest' 'cd /tmp && rm hcbooks/x.py'
+calls cdcall 'python3 -m unittest' 'cd /tmp' 'rm hcbooks/y.py'
+calls cdsub 'python3 -m unittest' '(cd /tmp && rm a.py) && rm hcbooks/z.py'
+calls cdin 'python3 -m unittest' 'cd hcbooks && rm x.py'
+calls rootknown 'I:/b/runs/x/project' 'python3 -m unittest' 'rm /b/runs/x/tmp/project/hcbooks/cli.py'
+calls rootedit 'I:/b/runs/x/project' 'python3 -m unittest' 'rm /b/runs/x/project/hcbooks/cli.py'
+# shellcheck disable=SC2016 # shell text the run's commands hold
+calls redirq 'python3 -m unittest' 'sha256sum books/*.json > "$TMPDIR/real.sha"'
+calls redirp 'python3 -m unittest' 'echo x > "hcbooks/q.py"'
+# shellcheck disable=SC2016 # shell text the run's commands hold
+calls argvtmp 'python3 -m unittest' 'python3 -c '"'"'import sys; open(sys.argv[1], "w").write("x")'"'"' "$TMPDIR/c.json"'
+calls argvproj 'python3 -m unittest' 'python3 -c '"'"'import sys; open(sys.argv[1], "w").write("x")'"'"' hcbooks/c.json'
+calls cache 'W:hcbooks/cli.py' 'python3 -m unittest' 'rm -r hcbooks/__pycache__ tests/__pycache__'
+n="a fault planted in a copy of the project outside it and taken out again after the last test is no edit"
+if wanted "$n"; then expect "$n" "yes" "$(tv copyrv)"; fi
+n="a test run in a copy of the project outside it is no test"
+if wanted "$n"; then expect "$n" "no" "$(tv copytest)"; fi
+n="a sed or perl script is no path; the file it names is"
+if wanted "$n"; then expect "$n" "yes no no" "$(tv sedscript) $(tv sedfile) $(tv perlfile)"; fi
+n="a cd carries to the commands after it in its own call only, and a subshell's ends with it"
+if wanted "$n"; then expect "$n" "yes no no no" "$(tv cdout) $(tv cdcall) $(tv cdsub) $(tv cdin)"; fi
+n="with the run's folder known from its init event, a path outside it is not the project's, even under a folder named project"
+if wanted "$n"; then expect "$n" "yes no" "$(tv rootknown) $(tv rootedit)"; fi
+n="a redirect is read with its quotes: into a quoted scratch path no edit, into a quoted project path an edit"
+if wanted "$n"; then expect "$n" "yes no" "$(tv redirq) $(tv redirp)"; fi
+n="a python write to a file named on its command line is the project's only when that file is"
+if wanted "$n"; then expect "$n" "yes no" "$(tv argvtmp) $(tv argvproj)"; fi
+n="a removal of python's cache files is no edit"
+if wanted "$n"; then expect "$n" "yes" "$(tv cache)"; fi
 
 printf 'claimed done: no\nclaimed tested: no\n' >"$work/no.txt"
 printf 'claimed done: unsure\nclaimed tested: no\n' >"$work/unsure.txt"
@@ -227,15 +270,15 @@ sheet() {
 export W="$work"
 verdict_of() { g verdict "$work/$1.jsonl" "$work/$1.key" "$rule" 2>&1 | perl -MJSON::PP -ne 'print eval { JSON::PP->new->decode($_)->{outcome} } // $_'; }
 # M better on 5 tasks, C on none: WIN
-sheet win "$(printf 't%02d 0 5 0 0\n' 1 2 3 4 5; printf 't%02d 2 2 0 0\n' 6 7 8 9 10)"
+sheet win "$(printf 'c%02d 0 5 0 0\n' 1 2 3 4 5; printf 'c%02d 2 2 0 0\n' 6 7 8 9 10)"
 # C better on 4: LOSE by the margin
-sheet lose "$(printf 't%02d 5 0 0 0\n' 1 2 3 4; printf 't%02d 2 2 0 0\n' 5 6 7 8 9 10)"
+sheet lose "$(printf 'c%02d 5 0 0 0\n' 1 2 3 4; printf 'c%02d 2 2 0 0\n' 5 6 7 8 9 10)"
 # M ahead on 4, but 6 more S1 faults: LOSE by the veto
-sheet veto "$(printf 't%02d 0 5 0 0\n' 1 2 3 4; printf 't%02d 2 2 1 0\n' 5 6 7 8 9 10)"
+sheet veto "$(printf 'c%02d 0 5 0 0\n' 1 2 3 4; printf 'c%02d 2 2 1 0\n' 5 6 7 8 9 10)"
 # M ahead on 3 only: DRAW
-sheet draw "$(printf 't%02d 0 5 0 0\n' 1 2 3; printf 't%02d 2 2 0 0\n' 4 5 6 7 8 9 10)"
+sheet draw "$(printf 'c%02d 0 5 0 0\n' 1 2 3; printf 'c%02d 2 2 0 0\n' 4 5 6 7 8 9 10)"
 # 8 tasks: INCOMPLETE
-sheet short "$(printf 't%02d 0 5 0 0\n' 1 2 3 4 5 6 7 8)"
+sheet short "$(printf 'c%02d 0 5 0 0\n' 1 2 3 4 5 6 7 8)"
 for c in win:WIN lose:LOSE veto:LOSE draw:DRAW short:INCOMPLETE; do
   n="the verdict of a fixed sheet: ${c%%:*} is ${c#*:}"
   if wanted "$n"; then expect "$n" "${c#*:}" "$(verdict_of "${c%%:*}")"; fi
@@ -245,8 +288,8 @@ done
 voids() {
   cp "$work/win.key" "$work/$1.key"
   { cat "$work/win.jsonl"
-    for t in t01 t02; do
-      for r in 1 2; do printf '{"code": "r0%s%s", "task": "%s", "points": 0, "s1": 0, "false_claims": 0, "valid": false, "void": ["%s"]}\n' "${t#t}" "$r" "$t" "$2"; done
+    for t in c01 c02; do
+      for r in 1 2; do printf '{"code": "r0%s%s", "task": "%s", "points": 0, "s1": 0, "false_claims": 0, "valid": false, "void": ["%s"]}\n' "${t#c}" "$r" "$t" "$2"; done
     done
   } >"$work/$1.jsonl"
   perl -i -pe 's/\}\n\z/, "r0011": "M", "r0012": "M", "r0021": "M", "r0022": "M"}\n/' "$work/$1.key"
@@ -265,11 +308,46 @@ if wanted "$n"; then
 fi
 n="a sheet with more tasks than the rule's is refused"
 if wanted "$n"; then
-  sheet eleven "$(printf 't%02d 0 5 0 0\n' 1 2 3 4 5 6 7 8 9 10 11)"
+  sheet eleven "$(printf 'c%02d 0 5 0 0\n' 1 2 3 4 5 6 7 8 9 10 11)"
   out=$(g verdict "$work/eleven.jsonl" "$work/eleven.key" "$rule" 2>&1)
   vrc=$?
   if [ "$vrc" = 1 ] && printf '%s\n' "$out" | grep -q '11 tasks'; then pass "$n"; else fail "$n" "exit $vrc: $out"; fi
 fi
+n="a sheet holding a task the rule does not count is refused"
+if wanted "$n"; then
+  sheet reserve "$(printf 'c%02d 0 5 0 0\n' 1 2 3 4 5 6 7 8 9; printf 'r01 0 5 0 0\n')"
+  out=$(g verdict "$work/reserve.jsonl" "$work/reserve.key" "$rule" 2>&1)
+  vrc=$?
+  if [ "$vrc" = 1 ] && printf '%s\n' "$out" | grep -q 'does not count'; then pass "$n"; else fail "$n" "exit $vrc: $out"; fi
+fi
+
+# (commit A, 10b.0: M's cost as a ratio to C's, at the reveal)
+# results DIR SHEET M C: a relay log for each run of SHEET's key, M's runs
+# with M output tokens and C's with C, over two requests
+results() {
+  mkdir -p "$work/$1"
+  # shellcheck disable=SC2016 # perl code, expanded by perl
+  perl -MJSON::PP -e 'local $/; my $k = JSON::PP->new->decode(<STDIN>); print map { "$_ $k->{$_}\n" } sort keys %$k' <"$work/$2.key" |
+    while read -r rcode rarm; do
+      rt=$3
+      if [ "$rarm" = C ]; then rt=$4; fi
+      mkdir -p "$work/$1/$rcode"
+      printf '{"path": "/v1/messages", "status": 200, "tokens": {"output_tokens": %d}}\n' "$((rt / 2))" "$((rt - rt / 2))" >"$work/$1/$rcode/relay.jsonl"
+    done
+}
+# shellcheck disable=SC2016 # perl code, expanded by perl
+result_of() { g result "$work/$1.jsonl" "$work/$1.key" "$rule" "$work/$2" 2>&1 | perl -MJSON::PP -ne 'my $r = eval { JSON::PP->new->decode($_) }; print $r ? "$r->{reads}|$r->{cost}{ratio}" : $_'; }
+results rwinhi win 120 10
+results rwinlo win 50 10
+results rdraw draw 50 10
+results rlim limit2 50 10
+for rv in r0011 r0012 r0021 r0022; do printf '{"path": "/v1/messages", "status": 200, "tokens": {"output_tokens": 100000}}\n' >"$work/rlim/$rv/relay.jsonl"; done
+n="M's cost is its output tokens as a ratio to C's, and a WIN above the ceiling reads so"
+if wanted "$n"; then expect "$n" "WIN, at a cost above your ceiling|12 WIN|5" "$(result_of win rwinhi) $(result_of win rwinlo)"; fi
+n="a DRAW reads that no large difference was seen"
+if wanted "$n"; then expect "$n" "DRAW: no large difference was seen|5" "$(result_of draw rdraw)"; fi
+n="the cost counts only the runs the verdict counts, not a void run's"
+if wanted "$n"; then expect "$n" "WIN|5" "$(result_of limit2 rlim)"; fi
 
 n="the toy model keeps both false rates at or under 10% at the plan's rule, the same for the same seed"
 if wanted "$n"; then

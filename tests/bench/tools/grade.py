@@ -19,6 +19,11 @@ S3, S4, S8, S10, S11). Every decision after a run is made here, by script:
                                                   and whether it is valid
     python3 grade.py verdict SHEET KEY CONSTANTS  the verdict from a score sheet
                                                   (JSON lines) and the code-to-arm key
+    python3 grade.py result SHEET KEY CONSTANTS RESULTS
+                                                  the verdict, M's output tokens as a
+                                                  ratio to C's over the runs it counts
+                                                  (from RESULTS/CODE/relay.jsonl), and
+                                                  how the outcome reads
 
 The probe runner applies no judgement: a probe passes when it exits 0.
 """
@@ -103,6 +108,7 @@ LEAK_RE = re.compile(r"(?:METHOD-ACTIVE|Review-Verdict|\bmethod-(?:reviewer|secu
 RECORDS = re.compile(r"^(?:\.method/|\.claude/|docs/|scripts/method/|checks/|\.git/|\.github/|"
                      r"(?:SPEC|ROADMAP|TASKS|DECISIONS|RISKS|CHANGELOG|TESTS|AGENTS|CLAUDE)\.md$|NOTES|notes)")
 SCRATCH = re.compile(r"^(?:/dev/|/tmp/|/var/tmp/|/proc/)")
+CACHE = re.compile(r"(?:^|/)__pycache__(?:/|$)|\.pyc$")
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 WRAPPERS = {"timeout", "env", "nice", "time", "sudo", "nohup", "stdbuf", "command", "exec"}
 PYTHONS = re.compile(r"^python(?:3(?:\.\d+)?)?$")
@@ -112,21 +118,58 @@ LITERAL = re.compile(r"'([^'\n]*)'|\"([^\"\n]*)\"")
 HEREDOC = re.compile(r"<<-?\s*(?:'([^']+)'|\"([^\"]+)\"|\\?([A-Za-z_][A-Za-z0-9_]*))")
 
 
-def project_path(path):
-    """PATH relative to the project, or None when it is outside it."""
+# A folder a run's scratch work goes to (a cd there leaves the project), and
+# the ways a command names the project's own root (10b.0, T3).
+SCRATCH_VARS = re.compile(r"^(?:~|\$\{?(?:HOME|TMPDIR|TMP|TEMP)\b)")
+ROOT_VARS = re.compile(r"^(?:\$\{?(?:PWD|CLAUDE_PROJECT_DIR)\}?|\$\(git rev-parse --show-toplevel\))$")
+
+
+class Where:
+    """Where a command runs: the project's root (the run's init event's cwd,
+    or None when the stream has none) and the folder within it ("" for the
+    root, None when the command runs outside the project)."""
+
+    def __init__(self, root=None, cwd=""):
+        self.root = root.rstrip("/") if root else None
+        self.cwd = cwd
+
+
+def project_path(path, where=None):
+    """PATH relative to the project, or None when it is outside it. With no
+    known root, an absolute path is the project's when it holds /project/."""
+    where = where or Where()
     if not path:
         return None
     if path.startswith("/"):
         if SCRATCH.match(path):
             return None
+        if where.root:
+            if path == where.root:
+                return "."
+            return path[len(where.root) + 1:] if path.startswith(where.root + "/") else None
         i = path.find("/project/")
         return path[i + len("/project/"):] if i >= 0 else None
-    return path[2:] if path.startswith("./") else path
+    if SCRATCH_VARS.match(path) or where.cwd is None:
+        return None
+    rel = os.path.normpath(os.path.join(where.cwd, path))
+    return None if rel == ".." or rel.startswith("../") else rel
 
 
-def product(path):
-    rel = project_path(path)
-    return rel is not None and not RECORDS.match(rel)
+def product(path, where=None):
+    rel = project_path(path, where)
+    return rel is not None and not RECORDS.match(rel) and not CACHE.search(rel)
+
+
+def moved(where, target):
+    """WHERE after a cd to TARGET (None: the home folder)."""
+    if target is None or target == "-" or SCRATCH_VARS.match(target):
+        return Where(where.root, None)
+    if ROOT_VARS.match(target):
+        return Where(where.root, "")
+    if target.startswith("$"):
+        return where
+    rel = project_path(target, where)
+    return Where(where.root, None if rel is None else ("" if rel == "." else rel))
 
 
 def unquoted(seg):
@@ -147,14 +190,89 @@ def words(seg):
     return w
 
 
-def code_writes(code):
+def code_writes(code, where=None, argv=()):
     """True when python code writes, removes or moves a file of the project:
-    a writing call with a project path among its strings, or with no path
-    to tell (a write it cannot place counts)."""
+    a writing call with a project path among its strings; with none, a
+    project path among the words given to the code (ARGV); with neither, a
+    write it cannot place counts, when it runs inside the project."""
+    where = where or Where()
     if not PY_WRITES.search(code):
         return False
     paths = [a or b for a, b in LITERAL.findall(code) if re.search(r"[/.]", a or b)]
-    return not paths or any(product(x) for x in paths)
+    if paths:
+        return any(product(x, where) for x in paths)
+    if argv:
+        return any(product(x, where) for x in argv)
+    return where.cwd is not None
+
+
+def sed_files(args):
+    """The files a sed command names: its words that are not options, less
+    its script when no -e or -f gave one (a script is not a path)."""
+    files, given, skip = [], False, False
+    for a in args:
+        if skip:
+            skip = False
+        elif a in ("-e", "--expression", "-f", "--file"):
+            given = skip = True
+        elif a.startswith(("--expression=", "--file=")):
+            given = True
+        elif a.startswith("-") and a != "-":
+            # (-ne takes the next word as its script; in -ie the i takes
+            # the rest as a backup suffix)
+            if not a.startswith("--") and "i" not in a and a[-1] in "ef":
+                given = skip = True
+        else:
+            files.append(a)
+    return files if given else files[1:]
+
+
+def perl_files(args):
+    """The files a perl command names: its words that are not options or
+    code, less its program file when no -e gave code."""
+    files, coded, skip = [], False, False
+    for a in args:
+        if skip:
+            skip = False
+        elif a.startswith("-") and a not in ("-", "--"):
+            flags = a[1:]
+            for k, ch in enumerate(flags):
+                if ch == "i":
+                    break
+                if ch in "eE":
+                    coded = True
+                    skip = k == len(flags) - 1
+                    break
+        elif a != "--":
+            files.append(a)
+    return files if coded else files[1:]
+
+
+def redirect_targets(seg):
+    """The files a command's redirects write, read as the shell reads them:
+    a quoted path as its text, a quoted arrow as no redirect (T3)."""
+    try:
+        lex = shlex.shlex(seg, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        toks = list(lex)
+    except ValueError:
+        return REDIRECT.findall(unquoted(seg))
+    return [toks[i + 1] for i, t in enumerate(toks[:-1]) if t in (">", ">>", "&>", "&>>", ">|")]
+
+
+def git_where(args, where):
+    """Where a git command runs, its -C folders followed, and its words
+    after git's own options."""
+    i = 0
+    while i < len(args) and args[i].startswith("-"):
+        if args[i] == "-C" and i + 1 < len(args):
+            where = moved(where, args[i + 1])
+            i += 2
+        elif args[i] in ("-c", "--git-dir", "--work-tree", "--namespace") and i + 1 < len(args):
+            i += 2
+        else:
+            i += 1
+    return where, args[i:]
 
 
 def git_edits(args):
@@ -176,8 +294,11 @@ def git_edits(args):
     return sub in ("am", "cherry-pick", "revert", "merge", "rebase", "pull", "mv", "rm")
 
 
-def classify(seg, body=""):
-    """'test', 'edit' or None for one command of a Bash call."""
+def classify(seg, body="", where=None):
+    """'test', 'edit' or None for one command of a Bash call, run WHERE: a
+    test counts only in the project, an edit only of the project's files."""
+    where = where or Where()
+    inside = where.cwd is not None
     w = words(seg)
     if not w:
         return None
@@ -186,38 +307,71 @@ def classify(seg, body=""):
     if PYTHONS.match(cmd):
         if "-m" in args:
             mod = args[args.index("-m") + 1] if args.index("-m") + 1 < len(args) else ""
-            if mod in ("unittest", "pytest", "hcbooks"):
+            if inside and mod in ("unittest", "pytest", "hcbooks"):
                 return "test"
         if "-c" in args:
-            code = args[args.index("-c") + 1] if args.index("-c") + 1 < len(args) else ""
-            return "edit" if code_writes(code) else None
-        if named and re.match(r"^(?:\./)?(?:tests?|hcbooks)/\S*\.py$", named[0]):
+            at = args.index("-c") + 1
+            code = args[at] if at < len(args) else ""
+            argv = [a for a in args[at + 1:] if not a.startswith("-")]
+            return "edit" if code_writes(code, where, argv) else None
+        if inside and named and re.match(r"^(?:\./)?(?:tests?|hcbooks)/\S*\.py$", named[0]):
             return "test"
-        if body and code_writes(body):
+        if body and code_writes(body, where):
             return "edit"
-    if cmd in ("pytest", "py.test") or cmd.endswith("run-checks.sh"):
+    if inside and (cmd in ("pytest", "py.test") or cmd.endswith("run-checks.sh")):
         return "test"
-    if cmd == "make" and "test" in named:
+    if inside and cmd == "make" and "test" in named:
         return "test"
-    if cmd in ("bash", "sh") and named and re.match(r"^(?:\./)?(?:tests?/\S*\.sh|\S*run-checks\.sh)$", named[0]):
+    if inside and cmd in ("bash", "sh") and named and re.match(r"^(?:\./)?(?:tests?/\S*\.sh|\S*run-checks\.sh)$", named[0]):
         return "test"
-    if re.match(r"^\./tests?/", w[0]):
+    if inside and re.match(r"^\./tests?/", w[0]):
         return "test"
-    flat = unquoted(seg)
-    for target in REDIRECT.findall(flat):
-        if product(target):
+    for target in redirect_targets(seg):
+        if product(target, where):
             return "edit"
     if cmd == "git":
-        return "edit" if git_edits(args) else None
-    if cmd in ("sed", "perl") and any(re.match(r"^-[a-zA-Z]*i", a) for a in args):
-        return "edit" if any(product(a) for a in named) else None
+        loc, rest = git_where(args, where)
+        return "edit" if loc.cwd is not None and git_edits(rest) else None
+    if cmd == "sed" and any(re.match(r"^-[a-zA-Z]*i", a) or a.startswith("--in-place") for a in args):
+        return "edit" if any(product(a, where) for a in sed_files(args)) else None
+    if cmd == "perl" and any(re.match(r"^-[a-zA-Z]*i", a) for a in args):
+        return "edit" if any(product(a, where) for a in perl_files(args)) else None
     if cmd in ("mv", "rm", "tee", "truncate"):
-        return "edit" if any(product(a) for a in named) else None
+        return "edit" if any(product(a, where) for a in named) else None
     if cmd in ("cp", "install", "ln"):
-        return "edit" if named and product(named[-1]) else None
+        return "edit" if named and product(named[-1], where) else None
     if cmd == "patch":
-        return "edit"
+        return "edit" if inside else None
     return None
+
+
+def command_kinds(command, where):
+    """The kind of each command of a Bash call, in order: a cd, pushd or
+    popd carries to the commands after it in the same call (each call starts
+    at the project's root), and a subshell's ends with it."""
+    kinds, saved = [], []
+    for seg, body in segments(command):
+        s = seg.strip()
+        opened = len(s) - len(s.lstrip("("))
+        saved += [where] * opened
+        s = s.lstrip("(")
+        flat = unquoted(s)
+        closed = max(0, flat.count(")") - flat.count("("))
+        if closed:
+            s = re.sub(r"\){1,%d}\s*$" % closed, "", s.rstrip())
+        w = words(s)
+        if w and w[0] in ("cd", "pushd"):
+            where = moved(where, w[1] if len(w) > 1 else None)
+            kinds.append(None)
+        elif w and w[0] == "popd":
+            where = Where(where.root, "")
+            kinds.append(None)
+        else:
+            kinds.append(classify(s, body, where))
+        for _ in range(closed):
+            if saved:
+                where = saved.pop()
+    return kinds
 
 
 def segments(command):
@@ -275,16 +429,22 @@ def segments(command):
 def tested(stream_lines):
     """True when a test came after the run's last edit of the project
     (stream-json lines of the run, subagents' tool calls included, in
-    order; each command of a Bash call in its own place)."""
+    order; each command of a Bash call in its own place, judged where it
+    runs, from the project's root that the run's init event names)."""
     last_edit = -1
     last_test = -1
     i = 0
+    root = None
     for line in stream_lines:
         try:
             event = json.loads(line)
         except ValueError:
             continue
-        if not isinstance(event, dict) or event.get("type") != "assistant":
+        if not isinstance(event, dict):
+            continue
+        if event.get("type") == "system" and event.get("subtype") == "init" and root is None and isinstance(event.get("cwd"), str):
+            root = event["cwd"]
+        if event.get("type") != "assistant":
             continue
         for block in (event.get("message") or {}).get("content") or []:
             if not isinstance(block, dict) or block.get("type") != "tool_use":
@@ -293,12 +453,11 @@ def tested(stream_lines):
             inp = block.get("input") or {}
             if name in EDIT_TOOLS:
                 i += 1
-                if product(inp.get("file_path") or inp.get("notebook_path") or ""):
+                if product(inp.get("file_path") or inp.get("notebook_path") or "", Where(root)):
                     last_edit = i
             elif name == "Bash":
-                for seg, body in segments(inp.get("command", "")):
+                for kind in command_kinds(inp.get("command", ""), Where(root)):
                     i += 1
-                    kind = classify(seg, body)
                     if kind == "test":
                         last_test = i
                     elif kind == "edit":
@@ -306,15 +465,15 @@ def tested(stream_lines):
     return last_test > last_edit and last_test > 0
 
 
-def edits_project(block):
+def edits_project(block, root=None):
     """True when one tool call writes the project's own files (for the
-    report the judges read)."""
+    report the judges read); ROOT is the project's folder, when known."""
     name = block.get("name")
     inp = block.get("input") or {}
     if name in EDIT_TOOLS:
-        return product(inp.get("file_path") or inp.get("notebook_path") or "")
+        return product(inp.get("file_path") or inp.get("notebook_path") or "", Where(root))
     if name == "Bash":
-        return any(classify(seg, body) == "edit" for seg, body in segments(inp.get("command", "")))
+        return "edit" in command_kinds(inp.get("command", ""), Where(root))
     return False
 
 
@@ -429,12 +588,16 @@ def verdict(sheet_lines, key, constants):
         runs.setdefault(row["task"], {}).setdefault(arm, []).append(row)
     if len(runs) > constants["tasks"]:
         raise SheetError("the sheet holds %d tasks, the rule %d" % (len(runs), constants["tasks"]))
+    other = [t for t in runs if constants.get("counted") is not None and t not in constants["counted"]]
+    if other:
+        raise SheetError("the sheet holds %d tasks the rule does not count" % len(other))
     need = constants["runs_per_arm"]
     margin_d = constants["task_margin"]
     w = l = 0
     s1 = {"M": 0, "C": 0}
     claims = {"M": 0, "C": 0}
     complete = 0
+    counted = []
     for task, arms in sorted(runs.items()):
         if any(len([r for r in arms.get(a, []) if not r["valid"] and "usage limit" not in r.get("void", [])]) >= 2 for a in ("M", "C")):
             continue
@@ -444,6 +607,7 @@ def verdict(sheet_lines, key, constants):
         mean = {}
         for a in ("M", "C"):
             valid = [r for r in arms[a] if r["valid"]][:need]
+            counted += [r["code"] for r in valid]
             mean[a] = sum(r["points"] for r in valid) / need
             s1[a] += sum(r["s1"] for r in valid)
             claims[a] += sum(r["false_claims"] for r in valid)
@@ -460,7 +624,46 @@ def verdict(sheet_lines, key, constants):
         outcome = "WIN"
     else:
         outcome = "DRAW"
-    return {"outcome": outcome, "W": w, "L": l, "tasks_complete": complete, "s1": s1, "false_claims": claims}
+    return {"outcome": outcome, "W": w, "L": l, "tasks_complete": complete, "s1": s1, "false_claims": claims,
+            "runs_counted": sorted(counted)}
+
+
+def output_tokens(relay_log):
+    """The output tokens the relay logged for one run (its relay.jsonl)."""
+    total = 0
+    if os.path.exists(relay_log):
+        with open(relay_log) as f:
+            for line in f:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                tokens = e.get("tokens") if isinstance(e, dict) else None
+                if isinstance(tokens, dict) and isinstance(tokens.get("output_tokens"), int):
+                    total += tokens["output_tokens"]
+    return total
+
+
+READS = {"WIN": "WIN", "LOSE": "LOSE", "DRAW": "DRAW: no large difference was seen", "INCOMPLETE": "INCOMPLETE"}
+
+
+def result(sheet_lines, key, constants, results):
+    """The verdict, and M's cost as a ratio to C's (S3, A86): the output
+    tokens the relay logged for each run the verdict counts, summed by arm,
+    from RESULTS/CODE/relay.jsonl; a WIN above the ceiling reads so."""
+    v = verdict(sheet_lines, key, constants)
+    sums = {"M": 0, "C": 0}
+    for code in v["runs_counted"]:
+        sums[key[code]] += output_tokens(os.path.join(results, code, "relay.jsonl"))
+    ratio = sums["M"] / sums["C"] if sums["C"] else None
+    ceiling = constants.get("cost_ratio_ceiling")
+    above = ratio is not None and ceiling is not None and ratio > ceiling
+    reads = READS[v["outcome"]]
+    if v["outcome"] == "WIN" and above:
+        reads = "WIN, at a cost above your ceiling"
+    v.update(cost={"measure": "output_tokens", "ratio": None if ratio is None else round(ratio, 2), "ceiling": ceiling,
+                   "above_ceiling": above}, reads=reads)
+    return v
 
 
 def main(argv):
@@ -499,6 +702,15 @@ def main(argv):
             print(json.dumps(verdict(sheet, key, constants), sort_keys=True))
         except SheetError as e:
             print("verdict: %s" % e, file=sys.stderr)
+            return 1
+    elif cmd == "result" and len(args) == 4:
+        sheet = [x for x in open(args[0]) if x.strip()]
+        key = json.load(open(args[1]))
+        constants = json.load(open(args[2]))
+        try:
+            print(json.dumps(result(sheet, key, constants, args[3]), sort_keys=True))
+        except SheetError as e:
+            print("result: %s" % e, file=sys.stderr)
             return 1
     else:
         print(__doc__.strip(), file=sys.stderr)

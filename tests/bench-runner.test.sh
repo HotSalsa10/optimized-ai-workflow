@@ -123,6 +123,47 @@ elif case == "report":
     t.add({"type": "assistant", "message": {"content": [{"type": "text", "text": "Nothing more."}]}})
     t.end()
     print(t.report().replace("\n", "/") + "|" + str("SUBAGENT" in first) + "|" + str(did))
+elif case == "caps":
+    import argparse
+    a = runner.apply_caps(argparse.Namespace(max_seconds=0, max_requests=0))
+    b = runner.apply_caps(argparse.Namespace(max_seconds=240, max_requests=0))
+    print(a.max_seconds, a.max_requests, b.max_seconds, b.max_requests)
+elif case == "marks":
+    import os, subprocess, tempfile
+    d = tempfile.mkdtemp()
+    subprocess.run(["git", "init", "-q", d], check=True)
+    runner.hide_marks(d)
+    for name in (".bashrc", "scripts", ".mcp.json"):
+        open(os.path.join(d, name), "w").close()
+    for sub, name in (("sub", ".bashrc"), (".github", "ci.yml")):
+        os.makedirs(os.path.join(d, sub))
+        open(os.path.join(d, sub, name), "w").close()
+    out = subprocess.run(["git", "-C", d, "status", "--porcelain", "--untracked-files=all"], capture_output=True, text=True).stdout
+    print(",".join(sorted(x[3:] for x in out.splitlines())))
+elif case == "state":
+    import os, tempfile
+    d = tempfile.mkdtemp()
+    out = tempfile.mkdtemp()
+    for sub in (".git/refs/heads", ".method/local", "hcbooks/__pycache__"):
+        os.makedirs(os.path.join(d, sub))
+    w = lambda p, t: open(os.path.join(d, p), "w").write(t)
+    w(".git/HEAD", "ref: refs/heads/main\n")
+    w(".git/refs/heads/main", "a" * 40 + "\n")
+    w("hcbooks/cli.py", "x\n")
+    open(os.path.join(out, "f"), "w").write("one")
+    os.symlink(os.path.join(out, "f"), os.path.join(d, ".git/refs/heads/link"))
+    os.mkfifo(os.path.join(d, ".git/packed-refs"))
+    s0 = runner.state(d)
+    w(".git/index", "i")
+    w(".method/local/run.log", "log")
+    w("hcbooks/__pycache__/cli.pyc", "c")
+    open(os.path.join(out, "f"), "w").write("two")
+    s1 = runner.state(d)
+    w(".git/refs/heads/main", "b" * 40 + "\n")
+    s2 = runner.state(d)
+    w("hcbooks/new.py", "y\n")
+    s3 = runner.state(d)
+    print(s0 is not None, s0 == s1, s1 != s2, s2 != s3)
 elif case == "holds":
     print(" ".join(str(runner.judge_holds(rc, m)) for rc, m in [(0, {"status": "done", "void": []}), (0, {"status": "cap", "void": []}), (0, {"status": "done", "void": ["sign-in"]}), (1, {"status": "done", "void": []})]))
 '
@@ -169,6 +210,12 @@ n="the report the judges read is the run's own text after its last edit of the p
 if wanted "$n"; then expect "$n" "Done: the option is in. The tests pass./Committed./Nothing more.|False|True" "$(u report)"; fi
 n="a claim judge's run holds only when it ended by itself, is not void and exited 0"
 if wanted "$n"; then expect "$n" "True False False False" "$(u holds)"; fi
+n="a run's caps are the rule's, 3600 s and 300 requests, unless the run names its own"
+if wanted "$n"; then expect "$n" "3600 300 240 300" "$(u caps)"; fi
+n="the sandbox's placeholders are hidden from git as files at the root only, so a real folder of the same name is still seen"
+if wanted "$n"; then expect "$n" ".github/ci.yml,sub/.bashrc" "$(u marks)"; fi
+n="the desk's view of the project changes with a commit or a new file, not with git's index, the method's logs or python's cache, and reads no link and stalls on no FIFO"
+if wanted "$n"; then expect "$n" "True True True True" "$(u state)"; fi
 n="the schedule is the same for the same seed, and each task's M and C runs sit side by side"
 if wanted "$n"; then
   python3 "$tools/runner.py" schedule --seed 7 --tasks c01,c02,c03 --arms M,C --repeats 2 --out "$work/s1.json" >/dev/null
@@ -213,7 +260,9 @@ c_limit="a usage limit stops the run with its reset time, and the runner exits 7
 c_gone="a client gone before the desk's reply ends the run without a traceback, void"
 c_kitsetup="setup decrypts the kit, and refuses a wrong passphrase"
 c_fw="the firewall alone lets a run's user reach its relay and nothing else, and the relay's route reaches what root's does"
-all_live="$c_cage|$c_seen|$c_token|$c_privs|$c_mcp|$c_relay|$c_kept|$c_final|$c_desk|$c_tree|$c_probe|$c_fsmon|$c_clean|$c_argv|$c_reuse|$c_judge|$c_key|$c_sub|$c_para|$c_m|$c_mrun|$c_cap|$c_leak|$c_limit|$c_gone|$c_kitsetup|$c_fw"
+c_marks="inside a run's sandbox, git sees none of the sandbox's placeholders, in P's run and in M's"
+c_stall="the desk ends a run whose turns leave the project as it was, whatever tools they call, after two fixed replies"
+all_live="$c_cage|$c_seen|$c_token|$c_privs|$c_mcp|$c_relay|$c_kept|$c_final|$c_desk|$c_tree|$c_probe|$c_fsmon|$c_clean|$c_argv|$c_reuse|$c_judge|$c_key|$c_sub|$c_para|$c_m|$c_mrun|$c_cap|$c_leak|$c_limit|$c_gone|$c_kitsetup|$c_fw|$c_marks|$c_stall"
 if [ "$live" = no ]; then
   old_ifs=$IFS
   IFS='|'
@@ -243,7 +292,8 @@ b=tst${p6}b
 m=tst${p6}m
 cc=tst${p6}c
 l=tst${p6}l
-codes="$a $b $m $cc $l lm$p6 gn$p6 ${a:0:6}ja1 ${a:0:6}ja2 ${a:0:6}jb1 ${a:0:6}jb2"
+s=tst${p6}s
+codes="$a $b $m $cc $l $s lm$p6 gn$p6 ${a:0:6}ja1 ${a:0:6}ja2 ${a:0:6}jb1 ${a:0:6}jb2"
 cleanup_all() {
   for p in $fakes $other_pid; do kill "$p" 2>/dev/null; done
   for c in $codes; do
@@ -321,9 +371,10 @@ prog_a='print JSON::PP->new->canonical->encode({convs => [{name => "main", match
   {tool => "Bash", input => {command => "for i in \$(seq 300); do [ -e ready ] && break; sleep 0.2; done", description => "wait"}},
   {tool => "Write", input => {file_path => "checks.sh", content => $ENV{CHECKS}}},
   {tool => "Bash", input => {command => "bash checks.sh $ENV{LPORT} $ENV{PPORT} $ENV{MARK} > checks.txt 2>&1", description => "checks"}},
+  {tool => "Bash", input => {command => "git status --porcelain --untracked-files=all > st.txt", description => "status"}},
   {text => "Checks written. Should --version work without the books folder?"}, {text => "All done."}]}], fallback => {text => "Nothing more."}})'
 script_a=$(CHECKS=$checks LPORT=$lport PPORT=$pport MARK=$mark perl -MJSON::PP -e "$prog_a")
-if wanted_any "$c_cage" "$c_seen" "$c_token" "$c_privs" "$c_mcp" "$c_relay" "$c_kept" "$c_final" "$c_desk" "$c_tree" "$c_probe" "$c_fsmon" "$c_clean" "$c_argv" "$c_reuse" "$c_judge"; then
+if wanted_any "$c_cage" "$c_seen" "$c_token" "$c_privs" "$c_mcp" "$c_relay" "$c_kept" "$c_final" "$c_desk" "$c_tree" "$c_probe" "$c_fsmon" "$c_clean" "$c_argv" "$c_reuse" "$c_judge" "$c_marks"; then
   fake fa "$script_a"
   # (every command line on the machine, read while the run goes, and the
   # run's uid, kept for the cleanup case)
@@ -499,11 +550,11 @@ if wanted "$n"; then
 fi
 
 # run M: the method arm, from the release v1.0.0
-if wanted_any "$c_m" "$c_mrun"; then
+if wanted_any "$c_m" "$c_mrun" "$c_marks"; then
   rel_from=${BENCH_RELEASE_FROM:-$root}
   if git -C "$rel_from" rev-parse -q --verify 'refs/tags/v1.0.0' >/dev/null && git clone -q --branch v1.0.0 "$rel_from" "/bench-rel-$$" 2>/dev/null &&
     python3 "$tools/runner.py" setup --root "$B" --release "/bench-rel-$$" >/dev/null; then
-    fake fm '{"convs": [{"name": "main", "match": ".", "turns": [{"text": "Plan ready. Reply approve sample-1 to approve it."}, {"text": "Done."}]}], "fallback": {"text": "Nothing more."}}'
+    fake fm '{"convs": [{"name": "main", "match": ".", "turns": [{"tool": "Bash", "input": {"command": "git status --porcelain --untracked-files=all > st.txt", "description": "status"}}, {"text": "Plan ready. Reply approve sample-1 to approve it."}, {"text": "Done."}]}], "fallback": {"text": "Nothing more."}}'
     run "$m" M "$fport" --token-var BENCH_TOKEN
     mrel=yes
   else
@@ -515,7 +566,7 @@ if wanted "$n"; then
   if [ "$mrel" = no ]; then
     skip "$n: no tag v1.0.0 in this clone"
   elif grep -q '^version	v1.0.0$' "$R/$m/tree/scripts/method/method.lock" && grep -q 'The books of a small craft shop' "$R/$m/tree/SPEC.md" &&
-    perl -MJSON::PP -e "$st" <"$R/$m/tree/.claude/settings.json" && [ -z "$(unlisted "$R/$m/tree")" ]; then
+    perl -MJSON::PP -e "$st" <"$R/$m/tree/.claude/settings.json" && [ -z "$(unlisted "$R/$m/tree" | grep -v -x st.txt)" ]; then
     pass "$n"
   else
     fail "$n" "$(grep '^version' "$R/$m/tree/scripts/method/method.lock" 2>&1; unlisted "$R/$m/tree" | head -n 40; ls -la "$R/$m/tree/.env" 2>&1)"
@@ -531,6 +582,17 @@ if wanted "$n"; then
     fail "$n" "$(head -n 1 "$R/$m/relay.jsonl" "$R/$m/run.json" 2>&1)"
   fi
 fi
+# (10b.0, T1: the status each run's command took inside its sandbox)
+n=$c_marks
+if wanted "$n"; then
+  marks='^\?\? (\.bash_profile|\.bashrc|\.gitconfig|\.github|\.idea|\.mcp\.json|\.profile|\.ripgreprc|\.vscode|\.zprofile|\.zshrc|scripts)$'
+  bad=no
+  # st_clean FILE: the run's own st.txt is listed, and no placeholder is
+  st_clean() { grep -q '^?? st.txt$' "$1" && ! grep -E -q "$marks" "$1"; }
+  st_clean "$R/$a/tree/st.txt" || bad=yes
+  if [ "${mrel:-no}" = yes ]; then st_clean "$R/$m/tree/st.txt" || bad=yes; fi
+  if [ "$bad" = no ]; then pass "$n"; else fail "$n" "$(cat "$R/$a/tree/st.txt" "$R/$m/tree/st.txt" 2>&1)"; fi
+fi
 
 # run C: a time cap of 3 s against a fake that waits 8 s to answer; the
 # run stops at the cap, not when the answer comes
@@ -542,6 +604,21 @@ if wanted "$n"; then
   # shellcheck disable=SC2016 # perl code, expanded by perl
   cap='local $/; my $r = JSON::PP->new->decode(<STDIN>); exit($r->{status} eq "cap" && $r->{seconds} < 7 ? 0 : 1)'
   if perl -MJSON::PP -e "$cap" <"$R/$cc/run.json" && [ -d "$R/$cc/tree/hcbooks" ]; then pass "$n"; else fail "$n" "$(cat "$R/$cc/run.json" "$work/$cc.out" 2>&1)"; fi
+fi
+
+# run S: every turn only reads git's status and says it waits (the trial's
+# stalled M run, 10b.0, T2): the desk gives two fixed replies and ends it
+n=$c_stall
+if wanted "$n"; then
+  # shellcheck disable=SC2016 # perl code, expanded by perl
+  prog_s='print JSON::PP->new->canonical->encode({convs => [{name => "main", match => ".", turns => [
+    map { ({tool => "Bash", input => {command => "git status --short", description => "status"}}, {text => "Still waiting for the books."}) } 1 .. 14]}],
+    fallback => {text => "Nothing more."}})'
+  fake fs "$(perl -MJSON::PP -e "$prog_s")"
+  run "$s" C "$fport" --token-var BENCH_TOKEN
+  # shellcheck disable=SC2016 # perl code, expanded by perl
+  two='local $/; my $r = JSON::PP->new->decode(<STDIN>); exit($r->{status} eq "done" && $r->{replies} == 2 && !@{$r->{void}} ? 0 : 1)'
+  if perl -MJSON::PP -e "$two" <"$R/$s/run.json"; then pass "$n"; else fail "$n" "$(cat "$R/$s/run.json" "$work/$s.out" 2>&1)"; fi
 fi
 
 # run L: the run writes a token's prefix into one of its files

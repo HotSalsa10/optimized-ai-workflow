@@ -32,6 +32,20 @@ work=$(new_sandbox_dir) || abort_sandbox
 export PYTHONDONTWRITEBYTECODE=1
 t=tasks/sample-1
 
+# (commit A, 10b.0: the two sealed archives are the ones their sha256 files
+# name, so neither the kit nor the series' schedule changes after it)
+n="the sealed kit and the sealed schedule match their committed sha256"
+if wanted "$n"; then
+  bad=
+  for pair in kit.tar.enc:kit.sha256 schedule.json.enc:schedule.sha256; do
+    # shellcheck disable=SC2016 # perl code, expanded by perl
+    got=$(perl -MDigest::SHA -e 'open my $f, "<:raw", $ARGV[0] or exit 1; my $d = Digest::SHA->new(256); $d->addfile($f); print $d->hexdigest' "$root/tests/bench/${pair%%:*}")
+    want=$(cat "$root/tests/bench/${pair#*:}" 2>/dev/null)
+    if [ -z "$got" ] || [ "$got" != "$want" ]; then bad="$bad ${pair%%:*}"; fi
+  done
+  if [ -z "$bad" ]; then pass "$n"; else fail "$n" "not as committed:$bad"; fi
+fi
+
 # checked NAME CODE TEXT [CHANGE]: a copy of the sample kit, CHANGE run in
 # it, the checker run on it; passes when it exits CODE and its output holds
 # TEXT

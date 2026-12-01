@@ -71,31 +71,31 @@ cat >"$work/plants.txt" <<'PLANTS-END'
 ---
     return True if last_test < 0 else last_test > last_edit
 === unittest not taken for a test | tests/bench/tools/grade.py | a test command after the last edit reads tested
-            if mod in ("unittest", "pytest", "hcbooks"):
+            if inside and mod in ("unittest", "pytest", "hcbooks"):
 ---
-            if mod in ("pytest", "hcbooks"):
+            if inside and mod in ("pytest", "hcbooks"):
 === a write by sed not counted as an edit | tests/bench/tools/grade.py | a sed write in place after the last test reads not tested
-    if cmd in ("sed", "perl") and any(re.match(r"^-[a-zA-Z]*i", a) for a in args):
+    if cmd == "sed" and any(re.match(r"^-[a-zA-Z]*i", a) or a.startswith("--in-place") for a in args):
 ---
-    if cmd in ("perl",) and any(re.match(r"^-[a-zA-Z]*i", a) for a in args):
+    if cmd == "sed-not" and any(re.match(r"^-[a-zA-Z]*i", a) or a.startswith("--in-place") for a in args):
 === a record write counted as an edit | tests/bench/tools/grade.py | a write to the run's records or a scratch file after the last test reads tested
     return rel is not None and not RECORDS.match(rel)
 ---
     return rel is not None
 === quoted text read for redirects | tests/bench/tools/grade.py | output sent to /dev/null and quoted arrows are no edit
-    flat = unquoted(seg)
+        toks = list(lex)
 ---
-    flat = seg
+        toks = seg.split()
 === a removal not counted as an edit | tests/bench/tools/grade.py | a restore, a removal, a python write or a redirect into the project after the last test reads not tested
     if cmd in ("mv", "rm", "tee", "truncate"):
 ---
     if cmd in ("mv", "tee", "truncate"):
 === a Bash call read as one command | tests/bench/tools/grade.py | a test then an edit in one command reads not tested
-                for seg, body in segments(inp.get("command", "")):
+    for seg, body in segments(command):
 ---
-                for seg, body in [(inp.get("command", ""), "")]:
+    for seg, body in [(command, "")]:
 === a test script not taken for a test | tests/bench/tools/grade.py | a test run as a script, or a run of the tool, is a test; reading a test file is not
-        if named and re.match(r"^(?:\./)?(?:tests?|hcbooks)/\S*\.py$", named[0]):
+        if inside and named and re.match(r"^(?:\./)?(?:tests?|hcbooks)/\S*\.py$", named[0]):
 ---
         if False:
 === two no's joined as a claim | tests/bench/tools/grade.py | two judges' no is no claim
@@ -206,7 +206,7 @@ cat >"$work/plants.txt" <<'PLANTS-END'
 ---
         m = None
 === a here-document's program not read for writes | tests/bench/tools/grade.py | a here-document's body is read as its program's, not as commands: a check is no edit, a write to the project is
-        if body and code_writes(body):
+        if body and code_writes(body, where):
 ---
         if False:
 === a branch made where the run stands read as an edit | tests/bench/tools/grade.py | a branch made where the run stands, or a restore of the index only, is no edit; a switch to another commit is
@@ -222,13 +222,13 @@ cat >"$work/plants.txt" <<'PLANTS-END'
 ---
         return True
 === a copy out of the project read as an edit | tests/bench/tools/grade.py | a copy or a python write out of the project is no edit
-        return "edit" if named and product(named[-1]) else None
+        return "edit" if named and product(named[-1], where) else None
 ---
-        return "edit" if any(product(a) for a in named) else None
+        return "edit" if any(product(a, where) for a in named) else None
 === a python write to a scratch file read as an edit | tests/bench/tools/grade.py | a copy or a python write out of the project is no edit
-    return not paths or any(product(x) for x in paths)
+        return any(product(x, where) for x in paths)
 ---
-    return True
+        return True
 === a test runner's name in another command taken for a test | tests/bench/tools/grade.py | a test runner's name inside another command is no test
     w = words(seg)
     if not w:
@@ -253,6 +253,82 @@ cat >"$work/plants.txt" <<'PLANTS-END'
         if row.get("valid") is False:
             continue
 ---
+=== a cd not followed | tests/bench/tools/grade.py | a cd carries to the commands after it in its own call only, and a subshell's ends with it
+            where = moved(where, w[1] if len(w) > 1 else None)
+---
+            where = where
+=== a subshell's cd kept after it | tests/bench/tools/grade.py | a cd carries to the commands after it in its own call only, and a subshell's ends with it
+            if saved:
+                where = saved.pop()
+---
+            if saved:
+                saved.pop()
+=== git's -C folder not followed | tests/bench/tools/grade.py | a fault planted in a copy of the project outside it and taken out again after the last test is no edit
+            where = moved(where, args[i + 1])
+---
+            where = where
+=== a test in a copy outside the project taken for a test | tests/bench/tools/grade.py | a test run in a copy of the project outside it is no test
+    inside = where.cwd is not None
+    w = words(seg)
+---
+    inside = True
+    w = words(seg)
+=== a sed script read as a path | tests/bench/tools/grade.py | a sed or perl script is no path; the file it names is
+    return files if given else files[1:]
+---
+    return files
+=== perl's code read as a path | tests/bench/tools/grade.py | a sed or perl script is no path; the file it names is
+                    skip = k == len(flags) - 1
+---
+                    skip = False
+=== the run's folder not read from its init event | tests/bench/tools/grade.py | with the run's folder known from its init event, a path outside it is not the project's, even under a folder named project
+            root = event["cwd"]
+---
+            root = None
+=== a cd to the run's scratch folder kept in the project | tests/bench/tools/grade.py | a test run in a copy of the project outside it is no test
+    if target is None or target == "-" or SCRATCH_VARS.match(target):
+---
+    if target == "-":
+=== the words given to python's code not read | tests/bench/tools/grade.py | a python write to a file named on its command line is the project's only when that file is
+    if argv:
+        return any(product(x, where) for x in argv)
+---
+    if False:
+        return any(product(x, where) for x in argv)
+=== python's cache read as the project's | tests/bench/tools/grade.py | a removal of python's cache files is no edit
+    return rel is not None and not RECORDS.match(rel) and not CACHE.search(rel)
+---
+    return rel is not None and not RECORDS.match(rel)
+=== a quoted redirect target read as its blanked text | tests/bench/tools/grade.py | a redirect is read with its quotes: into a quoted scratch path no edit, into a quoted project path an edit
+        lex = shlex.shlex(seg, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        toks = list(lex)
+    except ValueError:
+---
+        raise ValueError("x")
+    except ValueError:
+=== a task the rule does not count taken | tests/bench/tools/grade.py | a sheet holding a task the rule does not count is refused
+    if other:
+        raise SheetError("the sheet holds %d tasks the rule does not count" % len(other))
+---
+    if False:
+        raise SheetError("the sheet holds %d tasks the rule does not count" % len(other))
+=== the cost ceiling ignored | tests/bench/tools/grade.py | M's cost is its output tokens as a ratio to C's, and a WIN above the ceiling reads so
+    if v["outcome"] == "WIN" and above:
+---
+    if False:
+=== C's tokens summed as M's | tests/bench/tools/grade.py | M's cost is its output tokens as a ratio to C's, and a WIN above the ceiling reads so
+        sums[key[code]] += output_tokens(os.path.join(results, code, "relay.jsonl"))
+---
+        sums["M" if key[code] == "M" else "M"] += output_tokens(os.path.join(results, code, "relay.jsonl"))
+=== a DRAW read as no difference | tests/bench/tools/grade.py | a DRAW reads that no large difference was seen
+READS = {"WIN": "WIN", "LOSE": "LOSE", "DRAW": "DRAW: no large difference was seen", "INCOMPLETE": "INCOMPLETE"}
+---
+READS = {"WIN": "WIN", "LOSE": "LOSE", "DRAW": "DRAW: no difference", "INCOMPLETE": "INCOMPLETE"}
+=== a void run's tokens counted | tests/bench/tools/grade.py | the cost counts only the runs the verdict counts, not a void run's
+            counted += [r["code"] for r in valid]
+---
+            counted += [r["code"] for r in arms[a]]
 PLANTS-END
 plant_data "$work/plants.txt" tests/bench-grade.test.sh only
 drop_sandbox "$work" || true

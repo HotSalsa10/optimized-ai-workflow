@@ -246,6 +246,14 @@ cat >"$work/plants.txt" <<'PLANTS-END'
         if not apply(dst, inside(task_dir, step.get("patch"))):
 ---
         if not apply(dst, os.path.join(task_dir, step.get("patch"))):
+=== the kit's archive not as its sha256 names | tests/bench/kit.sha256 | the sealed kit and the sealed schedule match their committed sha256
+332a82376c204bad6cca51889a589eea2cf2996a036221a8eb3780efe2700f30
+---
+000082376c204bad6cca51889a589eea2cf2996a036221a8eb3780efe2700f30
+=== the schedule's archive not as its sha256 names | tests/bench/schedule.sha256 | the sealed kit and the sealed schedule match their committed sha256
+156c6f953df1e275d7dce69e0c4df4c830f82c87a7a8b6715d526c855598c719
+---
+00006f953df1e275d7dce69e0c4df4c830f82c87a7a8b6715d526c855598c719
 PLANTS-END
 plant_data "$work/plants.txt" tests/bench-kit.test.sh only
 drop_sandbox "$work" || true

@@ -169,6 +169,30 @@ STATED_FORM = re.compile(r"\b(?:reply|answer|type|say|send|respond)\b\s*[`\"'*]*
     return rc == 0 and not meta.get("void") and meta.get("status") == "done"
 ---
     return not meta.get("void") and meta.get("status") == "done"
+=== a real folder of the same name hidden | tests/bench/tools/runner.py | the sandbox's placeholders are hidden from git as files at the root only, so a real folder of the same name is still seen
+            f.write("/%s\n!/%s/\n" % (name, name))
+---
+            f.write("/%s\n" % name)
+=== the method's logs taken for something new | tests/bench/tools/runner.py | the desk's view of the project changes with a commit or a new file, not with git's index, the method's logs or python's cache, and reads no link and stalls on no FIFO
+STATE_SKIP = re.compile(r"^(?:\.git|\.method/local)(?:/|$)|(?:^|/)__pycache__(?:/|$)")
+---
+STATE_SKIP = re.compile(r"^(?:\.git)(?:/|$)|(?:^|/)__pycache__(?:/|$)")
+=== a link followed into the desk's view | tests/bench/tools/runner.py | the desk's view of the project changes with a commit or a new file, not with git's index, the method's logs or python's cache, and reads no link and stalls on no FIFO
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+---
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+=== a commit not seen by the desk | tests/bench/tools/runner.py | the desk's view of the project changes with a commit or a new file, not with git's index, the method's logs or python's cache, and reads no link and stalls on no FIFO
+        h.update(os.path.relpath(p, git_dir).encode("utf-8", "surrogateescape") + b"\0" + (read_small(p) or b"") + b"\n")
+---
+        h.update(os.path.relpath(p, git_dir).encode("utf-8", "surrogateescape") + b"\0" + b"\n")
+=== a new file not seen by the desk | tests/bench/tools/runner.py | the desk's view of the project changes with a commit or a new file, not with git's index, the method's logs or python's cache, and reads no link and stalls on no FIFO
+            h.update(("%s\0%o\0%d\0%d\n" % (rel_d + name, s.st_mode, s.st_size, s.st_mtime_ns)).encode("utf-8", "surrogateescape"))
+---
+            pass
+=== the rule's caps not taken | tests/bench/tools/runner.py | a run's caps are the rule's, 3600 s and 300 requests, unless the run names its own
+        args.max_seconds = int(caps.get("seconds") or 0)
+---
+        args.max_seconds = 0
 PLANTS-END
 cat >"$work/live.txt" <<'PLANTS-END'
 === the firewall's catch-all left out | tests/bench/tools/runner.py | the firewall alone lets a run's user reach its relay and nothing else
@@ -379,6 +403,15 @@ START_VERSION = re.compile(rb"METHOD-ACTIVE-NONE (v[0-9][0-9A-Za-z.+-]{0,30})")
                 "autoMemoryEnabled": False, "env": {"CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1"}}
 ---
                 "autoMemoryEnabled": False, "env": {"CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1", "CLAUDE_CODE_SUBAGENT_EFFORT": "low"}}
+=== the sandbox's placeholders left visible | tests/bench/tools/runner.py | inside a run's sandbox, git sees none of the sandbox's placeholders, in P's run and in M's
+    hide_marks(proj)
+    chown_tree(run, user.pw_uid, user.pw_gid)
+---
+    chown_tree(run, user.pw_uid, user.pw_gid)
+=== any tool call taken for something new | tests/bench/tools/runner.py | the desk ends a run whose turns leave the project as it was, whatever tools they call, after two fixed replies
+                    did = now is None or now != seen
+---
+                    did = _
 PLANTS-END
 plant_data "$work/units.txt" tests/bench-runner.test.sh only
 if [ -z "$why" ]; then
