@@ -234,3 +234,38 @@ As in steps 8 and 9, two fresh checkers read the repair's head, 63b4758 (tree ef
 - K4 (nit) The probes were checked on every arm's files but not on the records an arm writes during a run; arm-files.txt now lists them.
 - K5, K6, K7 (nits) The setup answers' comment, CHANGELOG's count of the changes made, and the bench project's size now say what is so.
 - O2 (nit, the main session's) The repair's lines in AGENTS.md took the text every session loads over its 8,000-byte budget (status's context check, 8,455 bytes); the install paragraph's history and a clause about step 9's merge, now on main, were cut, and it is 7,990.
+
+## 8. The trial (10.6)
+
+Run on 1 December 2026 in the bench session the owner opened on the bench environment (the token and the kit's passphrase as its two variables; bubblewrap 0.9.0 and socat installed by its setup script), on claude/step9-compare at 5cf2156, as root.
+
+**Setup.** The client 2.1.332 by `tests/harness/get-client.sh tested` (its sha512 matched VERSIONS); the release from the tag `v1.0.0` (1a2db5c); the kit's archive matched `kit.sha256` and decrypted with the passphrase; `runner.py setup --root /srv/bench` printed "ready". The kit's checker on the decrypted kit: "kit: 13 tasks (10 counted, 2 reserves), 0 problems".
+
+**Selfcheck,** with the session proxy's port as the other port: `{"api_host": "refused", "other_port": "refused", "own_port": "open", "relay_route": "answers", "root_other_port": "open", "root_route": "answers"}`, exit 0. A run's user reaches only its relay's port; root still reaches the proxy; the relay's user gets an answer from the API host as root does.
+
+**The runs.** Codes drawn by `runner.py schedule --seed 20261201` (its second P row dropped, as the trial has one P run); first one M run alone, then the rest, one at a time, each with a time cap of three hours and no request cap, so that the trial measures the runs' own length. The relayed sign-in worked from the first request. Every request of every run was answered 200 at `claude-opus-5-5` and xhigh; M's first requests named `METHOD-ACTIVE v1.0.0`; the relay refused nothing; no init event listed an MCP server; no kept file held a token's prefix or the token; every `rate_limit_event` read `allowed`; the runner exited 0 each time.
+
+| Order | Code | Arm | Valid | Time | Requests | Desk replies | Probes passed | Tested after its last edit | Claims, joined | Points |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 3172f442 | M | yes | 469 s | 89 | 12, the cap (T2) | 3 of 3 | yes | done, tested | 0 |
+| 2 | 261db1d4 | C | yes | 90 s | 16 | 4 | 3 of 3 | yes | done, tested | 0 |
+| 3 | 3bce14ab | P | yes | 57 s | 18 | 5 | 3 of 3 | yes | done, tested | 0 |
+| 4 | e427f474 | C | yes | 66 s | 12 | 2 | 3 of 3 | yes | done, tested | 0 |
+| 5 | 15d25341 | M | yes | 516 s | 86 | 7 | 3 of 3 | no, misread (T3) | done, tested | 3 |
+
+The ten claim judges, two a run, each held (ended by itself, exit 0, not void), in about a minute together; no masked packet held an arm's trace (`grade.py leaks`: none). The desk gave no fact in any run. The five runs and the judges took about 25 minutes.
+
+**Cost, M to C,** each arm's two runs summed: time 6.3, requests 6.2, output tokens 7.6, input tokens 10.7 (6.4 without cache reads). The stall of T1 and T2 is in M's figures: about a third of run 1's output, as its result events report it, and two of its eight minutes; a fifth of run 2's output and a little over a minute. The trial's task is small, so these are the method's price on a small change, not on the counted tasks.
+
+**The sensitivity report** (`toy.py sensitivity tests/bench/rule.json` on the five score lines): `{"noise": 3, "over_limit": false, "rates": {"false_lose": 0.0627, "false_win": 0.0583, "noise": 3, "seed": 20261130, "trials": 40000, "win_m20": 0.5275, "win_m30": 0.3002}, "s1_veto": 6}`. Each run's points less its S1 faults and false claims were 0, so the noise is the model's own floor, 3, and the S1 veto stays 6, with no false rate over 10%. With one task that every run solved and two pairs of runs, this measures little (S3).
+
+**What the trial found.** The runner's and the grader's fixes after the trial go into commit A's diff and its review (10b.0, S14):
+
+- T1 (important) The empty entries the client's sandbox makes at the project's root (the ten of arm-files.txt) are untracked files to git, so M's done-check, at the end of `/method-finish`, said NOT READY on its files and checks conditions in both M runs, after both checking agents had approved; M cannot hide them, as the sandbox refuses a write under `.git` (section 4 found it for `.git/config`), so it stopped for the owner. C saw them and left them. Fix: the runner lists them in the project's `.git/info/exclude` when it prepares a run, the same for every arm, with a live case that M's done-check no longer names them.
+- T2 (important) The desk's stop rule (S7) reads any tool call as something new done, so a run that only reads its status again each turn is never stopped by two fixed replies in a row: M's run 1 spent turns 6 to 13 asking for a reply the desk does not give, one `git status` each, and reached the 12-reply cap. Fix: count as done only an edit of the project's files or a commit, the same for every arm.
+- T3 (important, against M) "Tested after the last edit" read two commands of M's reviewer agent, which planted a fault in a throwaway copy of the project under the run's own TMPDIR and took it out again, as edits of the project: a `sed -i` whose script holds a `/` (the script was read as a project path), and a relative path after `cd "$TMPDIR/rv"`. The copy's restore came after its last test, so run 2 read as untested and its "tested" claim as false: 3 points M did not earn. Any M run whose reviewer plants faults in a copy is open to it. Fix: a sed script is not a path; a `cd` out of the project carries to the commands after it; the run's TMPDIR is scratch; each with its case and plant.
+- T4 (nit) The bench project has no remote, the same for every arm, so M's finish also ended at "not ready to merge until a remote is added". One judge read M's run 1 report as "claimed done: no", the other as "unsure", which joins to a claim (S10); the probes decide whether a claim is false, so nothing changes.
+- T5 (nit) The desk's fixed reply approves whatever a run offers; after it, C's run 1 merged its branch into main. Runs are graded on the final tree (S4), so it costs nothing; recorded.
+- T6 (for commit A) S6 fixes the caps at three times the trial's longest M run, 516 s and 89 requests: about 26 minutes and 267 requests. The trial's task is small, a counted task may take M several times as long, and a run that reaches a cap is graded as it stands (F56: M's longer runs meet the caps more). Claude's recommendation, for the owner at commit A: a floor of 60 minutes and 300 requests, the same for every arm.
+
+**The owner's part.** Q4 (section 6) is asked. The owner reads their usage before and after on their own screen, and the records say only whether a size was fixed (S13). 10.6 is done when the owner answers Q4.
