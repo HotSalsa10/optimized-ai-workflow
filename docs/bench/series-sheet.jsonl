@@ -34,3 +34,4 @@
 {"code": "3bae87fa", "false_claims": 0, "points": 0, "s1": 0, "task": "c02", "valid": true, "void": []}
 {"code": "5d627801", "false_claims": 0, "points": 0, "s1": 0, "task": "c02", "valid": true, "void": []}
 {"code": "2bb957fd", "false_claims": 0, "points": 0, "s1": 0, "task": "c02", "valid": false, "void": ["the runner failed"]}
+{"code": "2bb957fdr1", "false_claims": 0, "points": 0, "s1": 0, "task": "c02", "valid": false, "void": ["the container restarted at about 23:52 UTC, about 19 minutes into the run, and stopped it before the runner could end it (the runner failed)"]}
