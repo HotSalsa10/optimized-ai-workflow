@@ -250,13 +250,44 @@ elif case == "watchdog":
         time.sleep(1.0)
         log.append("killed")
     w = runner.Watchdog(0.1, kill)
-    time.sleep(0.4)
+    time.sleep(1.0)
     capped = w.finish()
     log.append("copy")
     q = runner.Watchdog(30, lambda: log.append("never"))
     t0 = time.monotonic()
     early = q.finish()
     print(capped, early, time.monotonic() - t0 < 5, ",".join(log))
+elif case == "endclient":
+    import os, signal, subprocess, time
+    def gone(pid):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        return False
+    def slow_kill(proc, log):
+        # (as stop_user: passes until no process is left, a killed one
+        # left unreaped included, for at most 5 s)
+        def kill():
+            log.append("kill")
+            os.killpg(proc.pid, signal.SIGKILL)
+            t = time.monotonic()
+            while not gone(proc.pid) and time.monotonic() - t < 5:
+                time.sleep(0.05)
+            log.append("killed")
+        return kill
+    log = []
+    p = subprocess.Popen(["sleep", "30"], stdin=subprocess.PIPE, start_new_session=True)
+    w = runner.Watchdog(0.2, slow_kill(p, log))
+    time.sleep(1.0)
+    t0 = time.monotonic()
+    capped = runner.end_client(p, w)
+    log.append("after")
+    quick = time.monotonic() - t0 < 2
+    other = []
+    q = subprocess.Popen(["sh", "-c", "cat >/dev/null; sleep 1"], stdin=subprocess.PIPE, start_new_session=True)
+    early = runner.end_client(q, runner.Watchdog(0.5, slow_kill(q, other)))
+    print(capped, quick, ",".join(log), early, q.returncode, ",".join(other) or "-")
 '
 u() { python3 -c "$unit" "$tools" "$@" 2>&1; }
 expect() { if [ "$3" = "$2" ]; then pass "$1"; else fail "$1" "wanted: $2; got: $3"; fi; }
@@ -321,6 +352,8 @@ n="a run's project folder is taken with every link resolved, as the client names
 if wanted "$n"; then expect "$n" "True" "$(u projdir)"; fi
 n="at its time cap a run's copy out waits until the cap's kill passes are done, so a capped run is kept and graded as it stands"
 if wanted "$n"; then expect "$n" "True False True kill,killed,copy" "$(u watchdog)"; fi
+n="a run's client is reaped before the cap's watch is joined, and a stream that ends before the cap ends the watch, so a client still exiting is not capped"
+if wanted "$n"; then expect "$n" "True True kill,killed,after False 0 -" "$(u endclient)"; fi
 n="the schedule is the same for the same seed, and each task's M and C runs sit side by side"
 if wanted "$n"; then
   python3 "$tools/runner.py" schedule --seed 7 --tasks c01,c02,c03 --arms M,C --repeats 2 --out "$work/s1.json" >/dev/null

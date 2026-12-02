@@ -257,6 +257,24 @@ DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY
     return os.path.realpath(os.path.join(run, "project"))
 ---
     return os.path.join(run, "project")
+=== the copy out not waiting for the cap's kill passes | tests/bench/tools/runner.py | at its time cap a run's copy out waits until the cap's kill passes are done, so a capped run is kept and graded as it stands
+        self.ended.set()
+        self.thread.join()
+        return self.capped.is_set()
+---
+        self.ended.set()
+        return self.capped.is_set()
+=== the cap's watch joined before the client is reaped | tests/bench/tools/runner.py | a run's client is reaped before the cap's watch is joined, and a stream that ends before the cap ends the watch, so a client still exiting is not capped
+    dog.end()
+    if kill:
+---
+    dog.finish()
+    if kill:
+=== the cap's watch not ended with the stream | tests/bench/tools/runner.py | a run's client is reaped before the cap's watch is joined, and a stream that ends before the cap ends the watch, so a client still exiting is not capped
+    dog.end()
+    if kill:
+---
+    if kill:
 PLANTS-END
 cat >"$work/live.txt" <<'PLANTS-END'
 === the firewall's catch-all left out | tests/bench/tools/runner.py | the firewall alone lets a run's user reach its relay and nothing else
@@ -426,25 +444,6 @@ START_VERSION = re.compile(rb"METHOD-ACTIVE-NONE (v[0-9][0-9A-Za-z.+-]{0,30})")
         dog = Watchdog(args.max_seconds or 3600, kill_run)
 ---
         dog = Watchdog(3600, kill_run)
-=== the cap's watch ended before the client is reaped | tests/bench/tools/runner.py | a run past its time cap is stopped at the cap, not when the answer comes
-        try:
-            proc.wait(timeout=30)
-        except subprocess.TimeoutExpired:
-            os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait()
-        # (the client is reaped first: until then the cap's kill passes see
-        # it, killed but unreaped, and go on to their last)
-        if dog.finish():
-            meta["status"] = "cap"
----
-        capped_first = dog.finish()
-        try:
-            proc.wait(timeout=30)
-        except subprocess.TimeoutExpired:
-            os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait()
-        if capped_first:
-            meta["status"] = "cap"
 === a usage limit not stopping the run | tests/bench/tools/runner.py | a usage limit stops the run with its reset time, and the runner exits 75
                 if hit:
                     meta.update(status="limit", resets_at=reset)
@@ -527,13 +526,6 @@ START_VERSION = re.compile(rb"METHOD-ACTIVE-NONE (v[0-9][0-9A-Za-z.+-]{0,30})")
 ---
             elif False:
                 raise RunError("a run takes --task and --arm, or --schedule")
-=== the copy out not waiting for the cap's kill passes | tests/bench/tools/runner.py | at its time cap a run's copy out waits until the cap's kill passes are done, so a capped run is kept and graded as it stands
-        self.ended.set()
-        self.thread.join()
-        return self.capped.is_set()
----
-        self.ended.set()
-        return self.capped.is_set()
 PLANTS-END
 plant_data "$work/units.txt" tests/bench-runner.test.sh only
 if [ -z "$why" ]; then

@@ -173,10 +173,50 @@ class Watchdog:
             self.capped.set()
             self.kill()
 
+    def end(self):
+        """The run's stream is over: the cap no longer fires (a kill
+        already begun goes on)."""
+        self.ended.set()
+
     def finish(self):
         self.ended.set()
         self.thread.join()
         return self.capped.is_set()
+
+
+def end_client(proc, dog, kill=False, wait=30):
+    """A run's client ended, in this order (series run 32; its review's C5
+    to C7): the cap's watch ended, so a stream that ended before the cap is
+    not capped while its client exits; with KILL (a usage limit, a failure)
+    the client's group killed; its stdin closed; the client reaped, its
+    group killed if it has not exited within WAIT seconds; only then the
+    watch finished, so a kill pass still going is done before anything else
+    runs as the run's user, and a killed client left unreaped, still the
+    run user's process, does not keep those passes going. Returns whether
+    the cap was reached; RunError when the client outlives its kill."""
+    dog.end()
+    if kill:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    try:
+        proc.stdin.close()
+    except (OSError, AttributeError):
+        pass
+    try:
+        proc.wait(timeout=wait)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        try:
+            proc.wait(timeout=wait)
+        except subprocess.TimeoutExpired:
+            dog.finish()
+            raise RunError("the run's client would not stop")
+    return dog.finish()
 
 
 # --- setup ---
@@ -923,7 +963,7 @@ def run_once(args, judge=None):
     os.makedirs(res)
     os.chmod(res, 0o700)
     meta = {"code": code, "task": args.task, "arm": args.arm, "status": "failed", "replies": 0}
-    relay = port = None
+    relay = port = proc = dog = None
     secrets = []
     try:
         cred, key_file, secrets = credentials(args)
@@ -1007,23 +1047,7 @@ def run_once(args, judge=None):
                     except OSError:
                         break
                     meta["replies"] = desk.replies
-        if meta["status"] == "limit":
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-        try:
-            proc.stdin.close()
-        except OSError:
-            pass
-        try:
-            proc.wait(timeout=30)
-        except subprocess.TimeoutExpired:
-            os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait()
-        # (the client is reaped first: until then the cap's kill passes see
-        # it, killed but unreaped, and go on to their last)
-        if dog.finish():
+        if end_client(proc, dog, kill=meta["status"] == "limit"):
             meta["status"] = "cap"
         if not stop_user(user.pw_uid):
             raise RunError("the run's processes would not stop")
@@ -1044,6 +1068,13 @@ def run_once(args, judge=None):
         meta["status"] = "failed"
         meta["error"] = ("%s: %s" % (type(e).__name__, e))[:300]
     finally:
+        # (a run that failed before its client was reaped ends it here, so
+        # the passes below meet no unreaped client; review C6)
+        if proc is not None and dog is not None and proc.returncode is None:
+            try:
+                end_client(proc, dog, kill=True, wait=10)
+            except RunError:
+                pass
         # (the run's processes go before its firewall rules do)
         stopped = stop_user(user.pw_uid)
         if not stopped:
