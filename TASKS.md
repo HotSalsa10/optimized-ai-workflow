@@ -559,7 +559,7 @@ Plan: docs/plans/step10.md, version 2 (1 December 2026), on claude/step9-compare
   - [ ] The runner's cap fix, the owner's choice on 2 December, "Fix, review, resume" (A88, docs/plans/step10.md section 11, C1): the copy out waits until the cap's kill is done (`Watchdog.finish`), with its case by import and its plant; the runner's tests and plants as root with the client; the run as a user who is not root; a fresh review and one repair loop; CI on its head. Then run 32 again as 2bb957fdr1 and runs 33 to 40.
     - [x] Committed as 39ecd11 (tree 7b3ab5e); on it the runner's tests as root (61 of 61, 55 s) and its plants as root (108 of 108 red for their reasons, 1,287 s).
     - [x] Its fresh review: REQUEST CHANGES, the fix correct, C2 to C8 (docs/plans/step10.md section 11). C3: task c05 is already out of the sealed verdict (run 22's row void twice, by the container stops, S11), and no spare task is left; asked, the owner chose to keep the sealed rule (A88 (4)), the report giving the outcome with c05 counted as a labelled line.
-    - [ ] The one repair loop: C2 to C8 fixed (`end_client`, its case and two plants by import, the copy-out plant in the import half, the records); its checks under way.
+    - [ ] The one repair loop: C2 to C8 fixed (`end_client`, its case and two plants by import, the copy-out plant in the import half, the records), committed as 982eeef (tree 8390387); its fresh check, the runner's tests and plants as root and the run as a user who is not root under way. The run as a user who is not root on 39ecd11 passed: validate 10 passed, 0 failed, 0 skipped (55 s); "tests: 42 of 42 files passed, 0 failed" (1,375 s).
 
 ## Next
 
