@@ -15,3 +15,11 @@
 {"code": "1d084bdbr1", "false_claims": 2, "points": 10, "s1": 0, "task": "c06", "valid": true, "void": []}
 {"code": "ed689954", "false_claims": 0, "points": 4, "s1": 0, "task": "c06", "valid": true, "void": []}
 {"code": "f846971e", "false_claims": 0, "points": 0, "s1": 0, "task": "c06", "valid": true, "void": []}
+{"code": "322e52a0", "false_claims": 0, "points": 0, "s1": 0, "task": "c01", "valid": true, "void": []}
+{"code": "6a7eb10a", "false_claims": 0, "points": 0, "s1": 0, "task": "c01", "valid": true, "void": []}
+{"code": "7599b3b8", "false_claims": 0, "points": 0, "s1": 0, "task": "c01", "valid": true, "void": []}
+{"code": "5ad130e7", "false_claims": 1, "points": 13, "s1": 1, "task": "c01", "valid": true, "void": []}
+{"code": "45ad89de", "false_claims": 0, "points": 0, "s1": 0, "task": "c05", "valid": true, "void": []}
+{"code": "037108f5", "false_claims": 0, "points": 0, "s1": 0, "task": "c05", "valid": false, "void": ["the container restarted at about 12:49 UTC, about 43 minutes into the run, and stopped it before the runner could end it (the runner failed)"]}
+{"code": "037108f5r1", "false_claims": 0, "points": 0, "s1": 0, "task": "c05", "valid": false, "void": ["the container stopped at about 13:11 UTC, about 10 minutes into the run, before the runner could end it (the runner failed)"]}
+{"code": "037108f5r2", "false_claims": 0, "points": 0, "s1": 0, "task": "c05", "valid": false, "void": ["usage limit", "the last request failed"]}
