@@ -151,6 +151,34 @@ def stop_user(uid):
     return False
 
 
+class Watchdog:
+    """A run's time cap: at SECONDS, KILL runs once (every process of the
+    run's user, then the client's group). finish() ends the watch and
+    returns whether the cap was reached, only once KILL is done: KILL kills
+    pass after pass until none is left, so a process the run's user starts
+    while it still runs (the copy of the project out) would be killed too,
+    and the run voided, where a capped run is graded as it stands (S6, S11;
+    the series' run 32, 2bb957fd)."""
+
+    def __init__(self, seconds, kill):
+        self.capped = threading.Event()
+        self.ended = threading.Event()
+        self.seconds = seconds
+        self.kill = kill
+        self.thread = threading.Thread(target=self.watch, daemon=True)
+        self.thread.start()
+
+    def watch(self):
+        if not self.ended.wait(self.seconds):
+            self.capped.set()
+            self.kill()
+
+    def finish(self):
+        self.ended.set()
+        self.thread.join()
+        return self.capped.is_set()
+
+
 # --- setup ---
 
 def setup(args):
@@ -923,18 +951,14 @@ def run_once(args, judge=None):
                                 stderr=open(os.path.join(res, "client.err"), "w"), start_new_session=True, text=True, bufsize=1)
         # (the cap holds while the client prints nothing: a watchdog kills
         # the run at the deadline, which ends its output)
-        capped = threading.Event()
-        ended = threading.Event()
 
-        def watchdog():
-            if not ended.wait(args.max_seconds or 3600):
-                capped.set()
-                stop_user(user.pw_uid)
-                try:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-        threading.Thread(target=watchdog, daemon=True).start()
+        def kill_run():
+            stop_user(user.pw_uid)
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        dog = Watchdog(args.max_seconds or 3600, kill_run)
         meta["status"] = "done"
         proj = project_dir(run)
         turns = Turns(proj)
@@ -983,9 +1007,6 @@ def run_once(args, judge=None):
                     except OSError:
                         break
                     meta["replies"] = desk.replies
-        ended.set()
-        if capped.is_set():
-            meta["status"] = "cap"
         if meta["status"] == "limit":
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
@@ -999,6 +1020,11 @@ def run_once(args, judge=None):
             proc.wait(timeout=30)
         except subprocess.TimeoutExpired:
             os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+        # (the client is reaped first: until then the cap's kill passes see
+        # it, killed but unreaped, and go on to their last)
+        if dog.finish():
+            meta["status"] = "cap"
         if not stop_user(user.pw_uid):
             raise RunError("the run's processes would not stop")
         meta["seconds"] = round(time.monotonic() - started, 1)

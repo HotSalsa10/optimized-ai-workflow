@@ -242,6 +242,21 @@ elif case == "projdir":
     print(runner.project_dir(d + "-link/run") == os.path.join(os.path.realpath(d), "run", "project"))
 elif case == "holds":
     print(" ".join(str(runner.judge_holds(rc, m)) for rc, m in [(0, {"status": "done", "void": []}), (0, {"status": "cap", "void": []}), (0, {"status": "done", "void": ["sign-in"]}), (1, {"status": "done", "void": []})]))
+elif case == "watchdog":
+    import time
+    log = []
+    def kill():
+        log.append("kill")
+        time.sleep(1.0)
+        log.append("killed")
+    w = runner.Watchdog(0.1, kill)
+    time.sleep(0.4)
+    capped = w.finish()
+    log.append("copy")
+    q = runner.Watchdog(30, lambda: log.append("never"))
+    t0 = time.monotonic()
+    early = q.finish()
+    print(capped, early, time.monotonic() - t0 < 5, ",".join(log))
 '
 u() { python3 -c "$unit" "$tools" "$@" 2>&1; }
 expect() { if [ "$3" = "$2" ]; then pass "$1"; else fail "$1" "wanted: $2; got: $3"; fi; }
@@ -304,6 +319,8 @@ n="the desk's reply to the brief's own turn never counts toward the streak"
 if wanted "$n"; then expect "$n" "True True True" "$(u first)"; fi
 n="a run's project folder is taken with every link resolved, as the client names its files"
 if wanted "$n"; then expect "$n" "True" "$(u projdir)"; fi
+n="at its time cap a run's copy out waits until the cap's kill passes are done, so a capped run is kept and graded as it stands"
+if wanted "$n"; then expect "$n" "True False True kill,killed,copy" "$(u watchdog)"; fi
 n="the schedule is the same for the same seed, and each task's M and C runs sit side by side"
 if wanted "$n"; then
   python3 "$tools/runner.py" schedule --seed 7 --tasks c01,c02,c03 --arms M,C --repeats 2 --out "$work/s1.json" >/dev/null

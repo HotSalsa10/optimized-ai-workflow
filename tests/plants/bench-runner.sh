@@ -423,9 +423,28 @@ START_VERSION = re.compile(rb"METHOD-ACTIVE (v[0-9][0-9A-Za-z.+-]{0,30})")
 ---
 START_VERSION = re.compile(rb"METHOD-ACTIVE-NONE (v[0-9][0-9A-Za-z.+-]{0,30})")
 === no watchdog | tests/bench/tools/runner.py | a run past its time cap is stopped at the cap, not when the answer comes
-            if not ended.wait(args.max_seconds or 3600):
+        dog = Watchdog(args.max_seconds or 3600, kill_run)
 ---
-            if not ended.wait(3600):
+        dog = Watchdog(3600, kill_run)
+=== the cap's watch ended before the client is reaped | tests/bench/tools/runner.py | a run past its time cap is stopped at the cap, not when the answer comes
+        try:
+            proc.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+        # (the client is reaped first: until then the cap's kill passes see
+        # it, killed but unreaped, and go on to their last)
+        if dog.finish():
+            meta["status"] = "cap"
+---
+        capped_first = dog.finish()
+        try:
+            proc.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+        if capped_first:
+            meta["status"] = "cap"
 === a usage limit not stopping the run | tests/bench/tools/runner.py | a usage limit stops the run with its reset time, and the runner exits 75
                 if hit:
                     meta.update(status="limit", resets_at=reset)
@@ -508,6 +527,13 @@ START_VERSION = re.compile(rb"METHOD-ACTIVE-NONE (v[0-9][0-9A-Za-z.+-]{0,30})")
 ---
             elif False:
                 raise RunError("a run takes --task and --arm, or --schedule")
+=== the copy out not waiting for the cap's kill passes | tests/bench/tools/runner.py | at its time cap a run's copy out waits until the cap's kill passes are done, so a capped run is kept and graded as it stands
+        self.ended.set()
+        self.thread.join()
+        return self.capped.is_set()
+---
+        self.ended.set()
+        return self.capped.is_set()
 PLANTS-END
 plant_data "$work/units.txt" tests/bench-runner.test.sh only
 if [ -z "$why" ]; then
