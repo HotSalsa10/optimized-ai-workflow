@@ -13,3 +13,5 @@
 {"code": "019ce116", "false_claims": 0, "points": 0, "s1": 0, "task": "c06", "valid": true, "void": []}
 {"code": "1d084bdb", "false_claims": 0, "points": 0, "s1": 0, "task": "c06", "valid": false, "void": ["the container restarted at 01:13:20 UTC, about 52 minutes into the run, and stopped it before the runner could end it (the runner failed)"]}
 {"code": "1d084bdbr1", "false_claims": 2, "points": 10, "s1": 0, "task": "c06", "valid": true, "void": []}
+{"code": "ed689954", "false_claims": 0, "points": 4, "s1": 0, "task": "c06", "valid": true, "void": []}
+{"code": "f846971e", "false_claims": 0, "points": 0, "s1": 0, "task": "c06", "valid": true, "void": []}
