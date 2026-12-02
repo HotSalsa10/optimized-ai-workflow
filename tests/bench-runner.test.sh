@@ -247,7 +247,7 @@ elif case == "watchdog":
     log = []
     def kill():
         log.append("kill")
-        time.sleep(1.0)
+        time.sleep(2.0)
         log.append("killed")
     w = runner.Watchdog(0.1, kill)
     time.sleep(1.0)
