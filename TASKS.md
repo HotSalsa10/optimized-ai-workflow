@@ -569,7 +569,15 @@ Plan: docs/plans/step10.md, version 2 (1 December 2026), on claude/step9-compare
 
 ## Step 11: diagnosing the comparison's LOSE (A89)
 
-- [ ] 11.0 The plan (docs/plans/step11.md), from what the series kept, for the owner's approval; nothing is built or run before it.
+- [x] 11.0 The plan (docs/plans/step11.md), from what the series kept, for the owner's approval; nothing is built or run before it. Version 1 read by four fresh critics (B, F, R and A findings), version 2 by a checker and a fresh reader (K and X), version 3 by a last checker (L); every finding fixed in place (the plan's section 9). Approved by the owner on 4 December: "Approve step 11", on the recommended answers to Q1 to Q9 (stop at the report and the R16 decision; no API runs; the kit by script only; one-off scripts; the token revoked now, the kit's passphrase kept until step 11 closes), and Q8, "Merge step 10 now".
+- [ ] Step 10's merge (Q8): this commit pushed without the skip marker after the run as a user who is not root and the kit leak check; CI green on it; then the owner's pull request from claude/step9-compare, merged with a merge commit and the message Claude gives.
+- [ ] 11.1 Records and protection: A90, the results' read-only copy and manifest (S7), floor.json, the stale records (the plan's 11.1).
+- [ ] 11.2 The run table without the kit (runs.jsonl, gates.jsonl), then the correction note on docs/bench/report.md.
+- [ ] 11.3 The rebuild (V0 to V2) and the labelled lines E, E-k, E-n, E', E8 and H.
+- [ ] 11.4 D4 to D6, D9 and D10.
+- [ ] 11.5 The adversary's attack, then docs/bench/diagnosis.md and its decision card; CHANGELOG's step 11 line.
+- [ ] 11.6 One review in two stages and one repair loop (A66); the run as a user who is not root; CI on the head the review reads.
+- [ ] 11.7 The owner's R16 decision, recorded.
 
 ## Next
 
