@@ -564,7 +564,7 @@ Plan: docs/plans/step10.md, version 2 (1 December 2026), on claude/step9-compare
 - [ ] 10b.2 The reveal and the report (docs/plans/step10.md, 10b.2): the key from the sealed schedule (`grade.py key`), `grade.py result` on the series sheet, the key and the rule; the report, with the labelled lines A88 (4) to (6) name (the container stops' voids counted as a usage limit's are; run 32 graded on its starting tree) and which tasks the sealed rule leaves out (F57, F58); reviewed; then the outcome as the owner decides it.
   - [x] The owner's go on 4 December ("go"). The key from the sealed schedule (`docs/bench/key.json`, 80 M codes and 80 C) and the sealed result (`docs/bench/result.json`): INCOMPLETE, 8 of 10 tasks complete (c02 and c05 out), W 0 and L 4 on them. The labelled lines (`docs/bench/labelled/`): B, the container stops' voids as a usage limit's, LOSE (L 5); C, run 32 graded on its starting tree (graded under the labelled code 2bb957fdst, 23 points), LOSE (L 5); D, both, LOSE (L 6). M's output tokens 14.95 times C's (sealed), above the ceiling of 10.
   - [x] The report, `docs/bench/report.md`, its figures re-derived from the committed sheets and the kept results (docs/plans/step10.md section 12). F58: F57 withdrawn. F59: the catch ledger cannot be built, as no run kept its commits; the report gives the checking agents' answers instead.
-  - [ ] One fresh review and one repair loop (A66); the run as a user who is not root; CI on the head the review reads.
+  - [ ] One fresh review and one repair loop (A66); the run as a user who is not root; CI on the head the review reads. Committed as 88b42c6 (tree 45b0966); its fresh review and the run as a user who is not root under way.
 
 ## Next
 
