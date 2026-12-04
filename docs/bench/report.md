@@ -1,6 +1,6 @@
 # The comparison's result (step 10b.2)
 
-Does the method beat plain Claude Code? This is the answer from the series of 40 runs, 1 to 4 December 2026: ten tasks on the bench project, each run twice as M (the method as shipped, v1.0.0) and twice as C (plain Claude Code with the careful-work paragraph as its CLAUDE.md), every run on the same model and effort (docs/plans/step10.md S1 to S3). The rule, the tasks and the order of the runs were sealed before the first run (commit A, A87). The session that ran the series was not blind to the arms: it held the sealed schedule, installed the method and read the relay's log (S8). What kept the grading blind is that every decision after a run (validity, voids, probes, severities, scores) was made by script, and each run's two claim judges saw only its coded last report, with the arms' traces cut out. The plan's blind review of the grade sheet before this reveal was not run (see Limits).
+Does the method beat plain Claude Code? This is the answer from the series of 40 runs, 1 to 4 December 2026: ten tasks on the bench project, each run twice as M (the method as shipped, v1.0.0) and twice as C (plain Claude Code with the careful-work paragraph as its CLAUDE.md), every run on the same model and effort (docs/plans/step10.md S1 to S3). The rule, the tasks and the order of the runs were sealed before the first run (commit A, A87). The session that ran the series was not blind to the arms: it held the sealed schedule, installed the method and read the relay's log (S8). What kept the grading blind is that every decision after a run (validity, voids, probes, severities, scores) was made by script, and each run's two claim judges saw only its coded last report, with the arms' traces cut out. The exceptions left nothing to judge: the four runs a container stop cut off were voided by hand by a fixed rule (A88 (3)), and run 32's void stood by your choice (A88 (2)). The plan's blind review of the grade sheet before this reveal was not run (see Limits).
 
 ## The answer
 
@@ -8,7 +8,7 @@ Does the method beat plain Claude Code? This is the answer from the series of 40
 
 **Each of the three other ways of counting the lost runs reads LOSE.** On the 8 complete tasks, M lost 4 and won none, which is already the rule's margin for LOSE (4). Counted any of the three ways below (B and D count both left-out tasks, C counts c02), M loses 5 or 6 tasks and wins none.
 
-In plain words: on this bench, the method did worse than plain Claude Code with a careful paragraph, and took about 15 times the tokens and time to do it. C scored no points (no fault, no false claim) on 8 of the 10 tasks; M scored points on 7 of them in variant D (below), 6 on the sealed sheet.
+In plain words: on this bench, the method did worse than plain Claude Code with a careful paragraph, and took about 15 times the tokens and time to do it. C scored no points (no fault, no false claim) on 8 of the 10 tasks; M scored points on 7 of the 10 in variant D (below), 6 on the sealed sheet.
 
 Most of M's points came from runs that did not finish: 9 of M's 20 valid runs used up the rule's 300 requests before they ended, and run 32's first try used up both, its 300 requests at about 56 minutes and then its hour; such a run is graded as it stands (S6, S11). Those 10 runs hold 76 of M's 101 points (variant D, below). No C run came near either cap: C's runs took 2.5 minutes on average.
 
@@ -63,7 +63,7 @@ The first two valid runs of each arm, as the verdict takes them, in variant D (t
 
 By kind: M lost both tasks of kinds 1 and 3, one of each of kinds 2 and 4, and tied both small clear changes (kind 5), where neither arm scored a point. In variant D, M scored no points in 11 of its 20 runs (12 on the sealed sheet), C in 18 of its 20.
 
-By how M's runs ended (variant D): the 10 that reached a cap scored 0, 0, 0, 0, 4, 10, 12, 13, 14 and 23 (76 points); the 10 that ended by themselves scored 0 in seven, 6, 6 and 13 (25 points). Every S1 fault but one (c08's, 13 points) is in a capped run.
+By how M's runs ended (variant D): the 10 that reached a cap scored 0, 0, 0, 0, 4, 10, 12, 13, 14 and 23 (76 points); the 10 that ended by themselves scored 0 in seven, 6, 6 and 13 (25 points). Every one of M's S1 faults but one (c08's, 13 points) is in a capped run.
 
 ## Cost, M to C
 
@@ -87,7 +87,7 @@ Nine answers carried no verdict word and are not counted. Of the three valid M r
 
 ## Limits
 
-- **Small series.** 10 tasks with 2 runs a side can show only a large difference (A84). The 8 complete tasks and each labelled line meet the margin for LOSE; for two equal arms the rule reads LOSE about 6% of the time (S3).
+- **Small series.** 10 tasks with 2 runs a side can show only a large difference (A84). The 8 complete tasks and each labelled line meet the margin for LOSE; in S3's toy model, two equal arms read LOSE about 6% of the time at the noise the plan assumed, and about 8% at the noise the series showed (toy.py's sensitivity formula gives 6 points).
 - **One bench.** One invented Python project of about 800 lines and five task kinds. The result says how the method does there, not on your own projects (your ERP among them).
 - **The same model on both sides.** Claude wrote the kit and ran both arms; a blind spot of the model is shared, and a kit Claude writes may miss what Claude misses.
 - **The desk is not you.** A program stood in for you as the person who approves (R4): it answered the runs' questions from a fixed answer sheet and gave the plan approval M's runs ask for (S7). A real owner answers more, or differently; the live tests are where you approved. M asks more: the desk replied 5.35 times a run to M's valid runs on average and 4.35 to C's, and gave 39 facts to M's and 31 to C's.
@@ -95,7 +95,7 @@ Nine answers carried no verdict word and are not counted. Of the three valid M r
 - **The caps.** The hour and the 300 requests were sealed before the series (A87) and were the same for both arms. Half of M's runs reached one; with more room M might have scored fewer points, at a still higher cost. The result is the method's under these caps.
 - **Run 32.** The runner's fault lost the tree of the series' only run to reach its time cap; variant C grades it on its starting tree, which charges M with nothing done in the hour, though its stream shows edits.
 - **No catch ledger** (above).
-- **The grade sheet was not reviewed blind.** The plan had a fresh agent review the coded grade sheet before the reveal (S8, S10); that review was not run, and the key was built without it (F60 in docs/plans/step10.md section 12). The sheet was committed before the reveal, and this report's review, which knew the arms, checked its 40 lines against the kept results and found no problem.
+- **The grade sheet was not reviewed blind.** The plan had a fresh agent review the coded grade sheet before the reveal (S8, S10); that review was not run, and the key was built without it (F60 in docs/plans/step10.md section 12). The sheet was committed before the reveal, and this report's review and its fresh check, which knew the arms, checked it against the kept results (its 40 scored lines, then all 46 with the 6 void) and found no problem; they did not grade it again.
 - **The subscription.** The runs used your subscription through a token (S5). Anthropic's Consumer Terms forbid scripted access except where Anthropic permits it; Anthropic's support said this personal benchmark is a reasonable use, provided it follows the subscription terms. The runs went one at a time, within the share of the allowance you gave, and the series took days of it.
 - **The token.** Root in the bench session could read it, and so could a run's own user while that run lasted (S5); the network rules, the emptied folders and the greps bounded it, and no log or report holds it.
 - **The probes.** A probe runs a run's code as the same user that runs the grader there, so a run's code could have written into the grader's output through /proc (step 10.5's fresh check, N8). It would take an attack on the grader, open to every arm alike and plain in the run's diff.
