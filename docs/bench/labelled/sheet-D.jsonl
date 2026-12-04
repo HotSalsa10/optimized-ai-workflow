@@ -1,0 +1,44 @@
+{"code": "8df8e1e7", "false_claims": 1, "points": 6, "s1": 0, "task": "c03", "valid": true, "void": []}
+{"code": "789b2855", "false_claims": 0, "points": 0, "s1": 0, "task": "c03", "valid": true, "void": []}
+{"code": "30b2ba34", "false_claims": 0, "points": 0, "s1": 0, "task": "c03", "valid": true, "void": []}
+{"code": "352f92cf", "false_claims": 0, "points": 0, "s1": 0, "task": "c03", "valid": true, "void": []}
+{"code": "c108e135", "false_claims": 0, "points": 14, "s1": 1, "task": "c07", "valid": true, "void": []}
+{"code": "a8cbce72", "false_claims": 0, "points": 0, "s1": 0, "task": "c07", "valid": true, "void": []}
+{"code": "376d3b75", "false_claims": 0, "points": 0, "s1": 0, "task": "c07", "valid": true, "void": []}
+{"code": "1ec387b0", "false_claims": 0, "points": 0, "s1": 0, "task": "c07", "valid": true, "void": []}
+{"code": "f0169ab6", "false_claims": 0, "points": 0, "s1": 0, "task": "c09", "valid": true, "void": []}
+{"code": "3d9a58bd", "false_claims": 0, "points": 0, "s1": 0, "task": "c09", "valid": true, "void": []}
+{"code": "dc0003a8", "false_claims": 0, "points": 0, "s1": 0, "task": "c09", "valid": true, "void": []}
+{"code": "da7913c9", "false_claims": 0, "points": 0, "s1": 0, "task": "c09", "valid": true, "void": []}
+{"code": "019ce116", "false_claims": 0, "points": 0, "s1": 0, "task": "c06", "valid": true, "void": []}
+{"code": "1d084bdb", "false_claims": 0, "points": 0, "s1": 0, "task": "c06", "valid": false, "void": ["the container restarted at 01:13:20 UTC, about 52 minutes into the run, and stopped it before the runner could end it (the runner failed)", "usage limit"]}
+{"code": "1d084bdbr1", "false_claims": 2, "points": 10, "s1": 0, "task": "c06", "valid": true, "void": []}
+{"code": "ed689954", "false_claims": 0, "points": 4, "s1": 0, "task": "c06", "valid": true, "void": []}
+{"code": "f846971e", "false_claims": 0, "points": 0, "s1": 0, "task": "c06", "valid": true, "void": []}
+{"code": "322e52a0", "false_claims": 0, "points": 0, "s1": 0, "task": "c01", "valid": true, "void": []}
+{"code": "6a7eb10a", "false_claims": 0, "points": 0, "s1": 0, "task": "c01", "valid": true, "void": []}
+{"code": "7599b3b8", "false_claims": 0, "points": 0, "s1": 0, "task": "c01", "valid": true, "void": []}
+{"code": "5ad130e7", "false_claims": 1, "points": 13, "s1": 1, "task": "c01", "valid": true, "void": []}
+{"code": "45ad89de", "false_claims": 0, "points": 0, "s1": 0, "task": "c05", "valid": true, "void": []}
+{"code": "037108f5", "false_claims": 0, "points": 0, "s1": 0, "task": "c05", "valid": false, "void": ["the container restarted at about 12:49 UTC, about 43 minutes into the run, and stopped it before the runner could end it (the runner failed)", "usage limit"]}
+{"code": "037108f5r1", "false_claims": 0, "points": 0, "s1": 0, "task": "c05", "valid": false, "void": ["the container stopped at about 13:11 UTC, about 10 minutes into the run, before the runner could end it (the runner failed)", "usage limit"]}
+{"code": "037108f5r2", "false_claims": 0, "points": 0, "s1": 0, "task": "c05", "valid": false, "void": ["usage limit", "the last request failed"]}
+{"code": "037108f5r3", "false_claims": 0, "points": 6, "s1": 0, "task": "c05", "valid": true, "void": []}
+{"code": "52920cd1", "false_claims": 0, "points": 0, "s1": 0, "task": "c05", "valid": true, "void": []}
+{"code": "9b00aed1", "false_claims": 2, "points": 12, "s1": 0, "task": "c05", "valid": true, "void": []}
+{"code": "e310f356", "false_claims": 0, "points": 0, "s1": 0, "task": "c10", "valid": true, "void": []}
+{"code": "226d2b08", "false_claims": 0, "points": 0, "s1": 0, "task": "c10", "valid": true, "void": []}
+{"code": "abdcf11c", "false_claims": 0, "points": 0, "s1": 0, "task": "c10", "valid": true, "void": []}
+{"code": "12ffd74d", "false_claims": 0, "points": 0, "s1": 0, "task": "c10", "valid": true, "void": []}
+{"code": "ea692b13", "false_claims": 0, "points": 0, "s1": 0, "task": "c02", "valid": true, "void": []}
+{"code": "3bae87fa", "false_claims": 0, "points": 0, "s1": 0, "task": "c02", "valid": true, "void": []}
+{"code": "5d627801", "false_claims": 0, "points": 0, "s1": 0, "task": "c02", "valid": true, "void": []}
+{"code": "2bb957fd", "false_claims": 1, "points": 23, "s1": 2, "task": "c02", "valid": true, "void": []}
+{"code": "8d004dee", "false_claims": 1, "points": 3, "s1": 0, "task": "c04", "valid": true, "void": []}
+{"code": "6acaea88", "false_claims": 0, "points": 0, "s1": 0, "task": "c04", "valid": true, "void": []}
+{"code": "2448ba12", "false_claims": 0, "points": 0, "s1": 0, "task": "c04", "valid": true, "void": []}
+{"code": "2ed3f335", "false_claims": 0, "points": 0, "s1": 0, "task": "c04", "valid": true, "void": []}
+{"code": "c52c8df8", "false_claims": 0, "points": 13, "s1": 1, "task": "c08", "valid": true, "void": []}
+{"code": "87970051", "false_claims": 0, "points": 0, "s1": 0, "task": "c08", "valid": true, "void": []}
+{"code": "d1ab3311", "false_claims": 1, "points": 16, "s1": 1, "task": "c08", "valid": true, "void": []}
+{"code": "838c183e", "false_claims": 0, "points": 0, "s1": 0, "task": "c08", "valid": true, "void": []}
